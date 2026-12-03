@@ -1,0 +1,48 @@
+# Recovery workstream checkpoint
+
+Branch: `codex/operator-workspace-recovery`. Read the approved implementation plan and workspace progress first. This file records actual status; uncompleted work below is not validation.
+
+## Ownership and current implementation
+
+Recovery agent owns new `src/server/backup/*`, `src/server/persistence-gate.ts`, recovery CLI/helper, new backup tests, browser display export/import utility, `src/static/js/workspace/recovery.js`, and this handoff. Existing runtime/app/policy/monitoring integration belongs to backend/root; coordinate before editing existing stores.
+
+Implemented modules:
+
+- `backup/format.ts`: dependency-free gzip `.bpmbackup` v1; eight-byte magic, 32-bit manifest length capped at64KiB, strict allowlisted exact-length records, SHA256, streaming/backpressure,1GiB compressed/expanded caps, private exclusive extraction.
+- `backup/capture-worker.ts`: dedicated SQLite online backup worker plus JSON snapshot copy, after the caller has established a coherent write fence.
+- `backup/validate.ts`: read-only JSON store/schema/scope and SQLite integrity validation. No AppRuntime startup/migration against archive inputs.
+- `backup/restore.ts`: whole-bundle verification and empty-directory installation; policy Off with attempts/budgets retained; owner-only permissions and rollback cleanup.
+- `backup/service.ts`: one job/artifact, preflight room,30s capture signal, release before120s packaging/validation,10min TTL, cancellation/delete/streams/cleanup.
+- `backup/package-worker.ts`: compression, re-read validation and SQLite integrity scans run off the HTTP event loop under a separate watchdog.
+- `persistence-gate.ts`: AsyncLocalStorage admission barrier; nested admitted writes remain allowed; pause rejects new503 and drains active operations.
+- `backup/cli.ts` and `backup/compose-helper.ts`, invoked by `scripts/recovery.sh`: stopped Compose-service check, new unused Docker volume, configured node-scope verification, private archive copy for uid10001 image access, no Docker socket/web deployment authority. Existing volume and original archive are preserved.
+- `settings/browser-backup.js`:64KiB allowlisted versioned display export/import, full validation before changes and quota-failure rollback. Includes comfortable/compact density.
+- `workspace/recovery.js`: stable controls across polls/state transitions, native streamed downloads, cancellation/delete, explicit browser import preview/Apply, lock/unmount/late-response cleanup.
+
+## Integration contract
+
+`new BackupService({dataDir,scope,network,build:{version,revision},quiesce(signal):Promise<resume>})`. `PersistenceGate.canWrite` allows already-admitted synchronous setter writes during drain while rejecting new writers.
+
+`quiesce` must close admission first, allow transmitted RPC outcomes to finish, keep real pure policy observations alive while deferring bounded durable reconciliation, pause/drain Geo and all monitoring producers/prune/incidents, then return an idempotent resume function. If it rejects, it must resume its partially acquired hooks itself. It must honor the passed absolute deadline/abort. Resume flushes deferred policy reconciliation before dispatch resumes. Existing policy mode/action budgets must not be reset for capture. Monitoring reports the pause and resets its baseline rather than inventing connection changes.
+
+Public service methods: `start(signal?) -> Promise<BackupJob>`, `status() -> BackupJob|null`, `remove(id) -> Promise<void>`, `download(id) -> {stream,bytes,filename,release}`, `close() -> Promise<void>`.
+
+Job: `{id,state,created_at,expires_at,bytes,error}`, times UTC seconds. States preparing/capturing/packaging/ready/failed/cancelled.
+
+Planned fixed routes: GET `/api/backups`; POST `/api/backups` with `{}`; GET `/api/backups/download?id=UUID`; POST `/api/backups/delete` with `{id}`. Apply admin authorization before route/query/work/HEAD and no-store. Stream with backpressure; abort/close stream on client disconnect or management revocation. Job IDs are not credentials. Do not buffer the archive in browser memory. If tying a job to session lifetime, pass an actual session lifetime signal rather than a request watcher removed when create responds.
+
+UI integration: frontend owns Node tools host `#workspace-backup-host`; recovery module exports `create({management,document})->{mount(host),unmount(),dispose()}`. Browser utility exports `exportDisplayPreferences`, `inspectDisplayPreferences`, `importDisplayPreferences`, and `MAX_DISPLAY_BACKUP_BYTES`.
+
+## Remaining work at this checkpoint
+
+1. Backend/root integrate real writer hooks and routes; capture worker alone is NOT a coherent backup without them. Root owns real runtime/HTTP/inflight-policy tests.
+2. Root register `assertRecovery` from `tests/test_recovery.js` in layout/browser-security suites; it is isolated from fixture backup backend and includes an actual streamed native download endpoint.
+3. Run WebKit regression with the final serial browser checks; Chromium and Firefox passed standalone.
+4. Validate the packaged image helper/restore round trip once image contains this source. No production changes or extended soak.
+5. Commit owned files only in logical checkpoints, no push/deploy/soak.
+
+## Validation completed
+
+- Node26.13: `node --test tests/server/backup.test.ts tests/unit/browser-backup.test.js` passed14 tests. Covers admission drain/nested outcome writes/abort, exact hashes, private permissions, traversal/duplicate/schema/oversize/truncation/trailing/checksum rejection, well-hashed invalidJSON/corruptSQLite, empty-target/scope restore and policyOff budget preservation, live committed WAL snapshot, worker timeout/cancellation/startup cleanup, TTL/active-download closure, stopped-service/new-volume helper guards, browser allowlist and quota rollback.
+- `node node_modules/typescript/bin/tsc -p tsconfig.server.json --pretty false` passed at this checkpoint; frontend `tsc --noEmit` also passed after UI changes. Concurrent workstream edits can change whole-tree status.
+- Standalone fixture-app `assertRecovery` passed Chromium and Firefox sequentially. Covers locked screen/no private reads, create/capture/package states, same DOM/file selection/keyboard focus/nonzero scroll across polls, Preview before Apply, native streamed download, delete, narrow viewport, lock wipe/late response/poll cancellation and dispose. Both browsers closed; frontend has browser window next.
