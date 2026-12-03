@@ -152,6 +152,15 @@ follow-up; later recovery does not extend it. Shared-host ambiguity and absent
 linkage remain explicit. Return delays are observation times, not causal estimates
 or a measure of slots saved. See [Monitoring](monitoring.md) for user semantics.
 
+Cardinality and storage-pressure pruning selects historical rows rather than
+insertion-age prefixes that could contain long-lived active connections. Open
+intervals and live references are protected; closed epoch-end metadata is
+materialized before interval retention deletes its row. Each affected scope
+records its actual lost-data boundary before global deletion. Failure to relieve
+protected-data pressure pauses optional recording visibly. The bounded pending
+return index closes the passive history epoch on exhaustion instead of silently
+forgetting targets; horizons completed before that boundary remain usable.
+
 Absolute history cursors are versioned, filter/range-bound and carry a sequence
 watermark. Relative-window clients retain numeric cursors. Trend aggregation is
 bounded to 1,000 buckets; markers are bounded to 200 grouped activity observations.

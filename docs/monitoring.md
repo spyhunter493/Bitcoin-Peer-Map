@@ -130,6 +130,11 @@ reusable SQLite pages, retained row counts/caps and checkpoint state. A large
 database file can still contain reusable pages. Storage pressure can shorten
 coverage before the hard database cap is reached. Unavailable statistics remain
 unavailable; opening Overview does not initiate a disk scan or cleanup.
+Pruning preserves live connection references and open observation intervals.
+If their protected data prevents safe pressure relief, optional recording reports
+a failure rather than discarding live identity silently. Exhausted pending-return
+tracking ends that history epoch with a visible gap; later observations start a
+new baseline and cannot make the earlier unknown follow-up complete.
 
 History retains at most 250,000 events, 45,000 minute buckets, 100,000 connection
 records, 50,000 actions and 50,000 observation intervals within a shared 256 MiB

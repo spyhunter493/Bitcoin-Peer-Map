@@ -89,8 +89,16 @@ export class ConnectionHistoryTracker {
             const existingSameHost = [...current].some(([identity, other]) => other.host === row.host && this.previous?.has(identity));
             if (existingSameHost) { row.return_ambiguous = true; row.ambiguity_observed_at ??= wall; this.changed.set(row.id, { ...row }); }
         }
-        this.departed = this.departed.filter(row => wall - (row.departure_observed_at ?? wall) <= 30 * 86400).slice(-4000);
+        // Completed/ambiguous follow-up no longer needs a pending host lookup.
+        this.departed = this.departed.filter(row => row.return_observed_at === null && !row.return_ambiguous
+            && wall - (row.departure_observed_at ?? wall) <= 30 * 86400);
         this.previous = current; this.last = { wall, mono };
+        if (this.departed.length > 4000) {
+            // Silently evicting a target would turn a later missed return into
+            // false complete follow-up. Close this observation epoch instead.
+            // Its retained end time still permits horizons completed earlier.
+            this.break('followup_capacity');
+        }
     }
     current(peer: PeerInfo): HistoryConnection | null { return this.previous?.get(connectionIdentity(peer)) ?? null; }
     lookup(peer: PeerInfo): HistoryConnection | null {
@@ -100,7 +108,8 @@ export class ConnectionHistoryTracker {
     }
     epochId(): string | null { return this.interval?.id ?? null; }
     eventConnection(peerId: number | null, address: string | null, kind: string): HistoryConnection | null {
-        const pool = kind === 'departed' ? this.departed : [...(this.previous?.values() ?? [])];
+        const pool = kind === 'departed' ? [...new Map([...this.departed, ...this.changed.values()]
+            .filter(row => row.departure_observed_at !== null).map(row => [row.id, row])).values()] : [...(this.previous?.values() ?? [])];
         const matches = pool.filter(row => row.peer_id === peerId && row.address === address);
         return matches.length === 1 ? matches[0] : null;
     }

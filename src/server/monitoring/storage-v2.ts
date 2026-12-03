@@ -7,7 +7,11 @@ const CONNECTION_LIMIT = 100000, ACTION_LIMIT = 50000, INTERVAL_LIMIT = 50000;
 type Data = Record<string, unknown>;
 export class HistoryV2 {
     private db: DatabaseSync; private scope: string;
-    constructor(db: DatabaseSync, scope: string) { this.db = db; this.scope = scope; }
+    private limits: { connections: number; actions: number; intervals: number; softBytes: number };
+    constructor(db: DatabaseSync, scope: string, limits: Partial<{ connections: number; actions: number; intervals: number; softBytes: number }> = {}) {
+        this.db = db; this.scope = scope;
+        this.limits = { connections: CONNECTION_LIMIT, actions: ACTION_LIMIT, intervals: INTERVAL_LIMIT, softBytes: 224 * 1024 * 1024, ...limits };
+    }
     migrate(version: number) {
         if (version === 2) return;
         this.db.exec('BEGIN IMMEDIATE');
@@ -41,25 +45,69 @@ export class HistoryV2 {
         if ((data.connections as unknown[] | undefined)?.length || (data.intervals as unknown[] | undefined)?.length)
             this.db.prepare('UPDATE metadata SET linkage_started_at=COALESCE(linkage_started_at,?) WHERE scope=?').run(now, this.scope);
     }
+    /** Record losses for their actual owners before deleting rows globally.
+     * A retained-time floor is different from the wall time of maintenance. */
+    noteDeletion(table: 'events' | 'buckets' | 'connections' | 'actions' | 'observation_intervals', where: string, args: (string | number)[] = []) {
+        const timeColumn = table === 'events' || table === 'buckets' ? 'time' : table === 'actions' ? 'requested_at' : 'last_observed_at';
+        const affected = this.db.prepare(`SELECT scope,MAX(${timeColumn}) boundary FROM ${table} WHERE ${where} GROUP BY scope`).all(...args);
+        for (const row of affected) if (typeof row.boundary === 'number') this.noteScopeLoss(String(row.scope), row.boundary);
+    }
+    private noteScopeLoss(scope: string, time: number) {
+        this.db.prepare('UPDATE metadata SET incomplete=1,coverage_lost_before=MAX(COALESCE(coverage_lost_before,0),?) WHERE scope=?').run(time, scope);
+    }
+    private connectionIsHistorical = `(json_extract(payload,'$.ended_at') IS NOT NULL OR NOT EXISTS
+        (SELECT 1 FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id AND i.ended_at IS NULL))`;
+    /** Materialize epoch end metadata before an interval itself can expire. */
+    private closeEndedConnections() {
+        this.db.exec(`UPDATE connections SET
+            last_observed_at=(SELECT i.last_observed_at FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id),
+            payload=json_set(payload,'$.last_observed_at',(SELECT i.last_observed_at FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id),
+                '$.ended_at',(SELECT i.ended_at FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id),
+                '$.end_reason',(SELECT i.reason FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id))
+            WHERE json_extract(payload,'$.ended_at') IS NULL AND EXISTS
+                (SELECT 1 FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id AND i.ended_at IS NOT NULL)`);
+    }
+    private removeOldest(table: 'events' | 'connections' | 'actions' | 'observation_intervals', count: number) {
+        if (count < 1) return;
+        const eligible = table === 'connections' ? this.connectionIsHistorical : table === 'observation_intervals' ? 'ended_at IS NOT NULL' : '1';
+        const where = `seq IN (SELECT seq FROM ${table} WHERE ${eligible} ORDER BY seq LIMIT ?)`;
+        this.noteDeletion(table, where, [count]);
+        this.db.prepare(`DELETE FROM ${table} WHERE ${where}`).run(count);
+    }
+    private usedBytes() {
+        const db = this.db;
+        return (Number(db.prepare('PRAGMA page_count').get()!.page_count) - Number(db.prepare('PRAGMA freelist_count').get()!.freelist_count))
+            * Number(db.prepare('PRAGMA page_size').get()!.page_size);
+    }
     prune(now: number) {
         const db = this.db;
-        db.prepare("DELETE FROM connections WHERE last_observed_at<? AND (json_extract(payload,'$.ended_at') IS NOT NULL OR epoch_id NOT IN (SELECT id FROM observation_intervals WHERE ended_at IS NULL))").run(now - 30 * 86400);
-        db.prepare('DELETE FROM actions WHERE requested_at<?').run(now - 30 * 86400);
-        db.prepare('DELETE FROM observation_intervals WHERE last_observed_at<? AND ended_at IS NOT NULL').run(now - 30 * 86400);
-        for (const [table, limit] of [['connections', CONNECTION_LIMIT], ['actions', ACTION_LIMIT], ['observation_intervals', INTERVAL_LIMIT]] as const) {
-            const cut = db.prepare(`SELECT seq FROM ${table} ORDER BY seq DESC LIMIT 1 OFFSET ?`).get(limit);
-            if (cut) { this.noteLoss(now); db.prepare(`DELETE FROM ${table} WHERE seq<=?`).run(cut.seq!); }
+        this.closeEndedConnections();
+        for (const [table, timeColumn, eligible] of [
+            ['connections', 'last_observed_at', this.connectionIsHistorical], ['actions', 'requested_at', '1'],
+            ['observation_intervals', 'last_observed_at', 'ended_at IS NOT NULL']
+        ] as const) {
+            const where = `${timeColumn}<? AND ${eligible}`;
+            this.noteDeletion(table, where, [now - 30 * 86400]);
+            db.prepare(`DELETE FROM ${table} WHERE ${where}`).run(now - 30 * 86400);
         }
-        const pages = Number(db.prepare('PRAGMA page_count').get()!.page_count) - Number(db.prepare('PRAGMA freelist_count').get()!.freelist_count);
-        if (pages * Number(db.prepare('PRAGMA page_size').get()!.page_size) > 224 * 1024 * 1024) {
-            this.noteLoss(now);
-            for (const table of ['events', 'actions', 'connections', 'observation_intervals']) {
+        for (const [table, limit] of [['connections', this.limits.connections], ['actions', this.limits.actions], ['observation_intervals', this.limits.intervals]] as const) {
+            const count = Number(db.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n);
+            if (count > limit) this.removeOldest(table, count - limit);
+            if (Number(db.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n) > limit)
+                throw new Error('Protected history exceeds its row budget; optional recording is paused.');
+        }
+        // Relieve soft pressure using historical rows only. If protected live
+        // data/base schema prevents relief, fail optional writes visibly rather
+        // than evicting their identity or pretending coverage remains complete.
+        for (let round = 0; round < 8 && this.usedBytes() > this.limits.softBytes; round++) {
+            for (const table of ['events', 'actions', 'connections', 'observation_intervals'] as const) {
                 const count = Number(db.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n);
-                db.prepare(`DELETE FROM ${table} WHERE seq IN (SELECT seq FROM ${table} ORDER BY seq LIMIT ?)`).run(Math.max(1, Math.ceil(count / 10)));
+                this.removeOldest(table, Math.max(1, Math.ceil(count / 10)));
             }
         }
+        if (this.usedBytes() > this.limits.softBytes) throw new Error('Protected history exceeds its storage budget; optional recording is paused.');
     }
-    noteLoss(time: number) { this.db.prepare('UPDATE metadata SET incomplete=1,coverage_lost_before=MAX(COALESCE(coverage_lost_before,0),?) WHERE scope=?').run(time, this.scope); }
+    noteLoss(time: number) { this.noteScopeLoss(this.scope, time); }
     breakContinuity(reason: string) { this.db.prepare('UPDATE observation_intervals SET ended_at=last_observed_at,reason=? WHERE scope=? AND ended_at IS NULL').run(reason, this.scope); }
     page(data: Data, table: 'connections' | 'actions', coverage: HistoryCoverage) {
         const cursor = data.cursor && typeof data.cursor === 'object' ? data.cursor as { hwm: number; before: number } : null;
@@ -114,7 +162,11 @@ export class HistoryV2 {
             const action = JSON.parse(String(row.action)) as HistoryAction;
             const outcome = action.outcome_at !== null && action.outcome_at < to ? action.outcome : 'requested';
             report.requests[outcome === 'succeeded' ? 'accepted' : outcome === 'requested' ? 'pending' : outcome]++;
-            if (!action.connection_id || row.connection === null) { report.requests.legacy_unlinked++; continue; }
+            if (!action.connection_id) { report.requests.legacy_unlinked++; continue; }
+            if (row.connection === null) {
+                if (!seen.has(action.connection_id)) { seen.add(action.connection_id); report.cohorts.targets++; report.cohorts.censored++; for (const h of report.horizons) h.excluded++; }
+                continue;
+            }
             if (seen.has(action.connection_id)) continue;
             seen.add(action.connection_id); report.cohorts.targets++;
             const connection = JSON.parse(String(row.connection)) as HistoryConnection;
@@ -158,7 +210,7 @@ export class HistoryV2 {
         return { database_bytes: size(''), wal_bytes: size('-wal'), shm_bytes: size('-shm'), page_size: Number(this.db.prepare('PRAGMA page_size').get()!.page_size),
             allocated_pages: Number(this.db.prepare('PRAGMA page_count').get()!.page_count), reusable_pages: Number(this.db.prepare('PRAGMA freelist_count').get()!.freelist_count),
             events: count('events'), buckets: count('buckets'), connections: count('connections'), actions: count('actions'), intervals: count('observation_intervals'),
-            event_limit: eventLimit, bucket_limit: bucketLimit, connection_limit: CONNECTION_LIMIT, action_limit: ACTION_LIMIT, interval_limit: INTERVAL_LIMIT,
+            event_limit: eventLimit, bucket_limit: bucketLimit, connection_limit: this.limits.connections, action_limit: this.limits.actions, interval_limit: this.limits.intervals,
             database_limit_bytes: 256 * 1024 * 1024, wal_limit_bytes: 8 * 1024 * 1024,
             oldest_at: this.db.prepare('SELECT MIN(time) oldest FROM events WHERE scope=?').get(this.scope)!.oldest as number | null,
             coverage_shortened: Boolean(this.db.prepare('SELECT incomplete FROM metadata WHERE scope=?').get(this.scope)!.incomplete), checkpoint_blocked: blocked };

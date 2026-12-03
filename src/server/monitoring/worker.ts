@@ -93,8 +93,7 @@ function prune(now: number) {
     db.prepare('DELETE FROM buckets WHERE time<?').run(now - HISTORY_RETENTION_SECONDS);
     const excess = db.prepare('SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?').get(MAX_EVENTS);
     if (excess) {
-        const cut = db.prepare('SELECT MAX(time) n FROM events WHERE seq<=? AND scope=?').get(excess.seq!, scope)!;
-        if (cut.n !== null) v2.noteLoss(Number(cut.n));
+        v2.noteDeletion('events', 'seq<=?', [Number(excess.seq)]);
         db.prepare(
             'UPDATE metadata SET incomplete=1 WHERE scope IN (SELECT DISTINCT scope FROM events WHERE seq<=?)'
         ).run(excess.seq!);
@@ -102,8 +101,7 @@ function prune(now: number) {
     }
     const bucketCut = db.prepare('SELECT time FROM buckets ORDER BY time DESC LIMIT 1 OFFSET ?').get(MAX_BUCKETS);
     if (bucketCut) {
-        v2.noteLoss(Number(bucketCut.time));
-        db.exec('UPDATE metadata SET incomplete=1');
+        v2.noteDeletion('buckets', 'time<=?', [Number(bucketCut.time)]);
         db.prepare('DELETE FROM buckets WHERE time<=?').run(bucketCut.time!);
     }
     db.prepare("DELETE FROM incidents WHERE state='resolved' AND resolved_at<?").run(now - HISTORY_RETENTION_SECONDS);
