@@ -48,6 +48,12 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
     let legendsHidden = false;
     let initialized = false;
     let disposed = false;
+    let surfaceVisible = true, pendingPresentation = false;
+    /** @type {MutationObserver|null} */
+    let coveringObserver = null;
+    function syncVisibility() {
+        donutController.setVisible(surfaceVisible && !document.hidden && !document.body?.classList.contains('modal-open'));
+    }
     /** @type {{container: HTMLElement | null; title: HTMLElement | null; lensToggle: HTMLElement | null; panel: HTMLElement | null}} */
     let elements = { container: null, title: null, lensToggle: null, panel: null };
     const model = BPMDistributionModel.create({
@@ -256,6 +262,23 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
         if (disposed || initialized) return;
         controls.init();
         initialized = true;
+        const Observer = document.defaultView?.MutationObserver;
+        if (Observer) { coveringObserver = new Observer(syncVisibility); coveringObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+        document.addEventListener?.('visibilitychange', syncVisibility);
+        syncVisibility();
+        try {
+            const value = document.defaultView?.localStorage.getItem('bpm.distribution.direction');
+            if (value === 'inbound' || value === 'outbound') setDirection(value);
+        } catch { /* Display state remains usable without browser storage. */ }
+    }
+
+    /** @param {'all'|'inbound'|'outbound'} value */
+    function setDirection(value) {
+        if (disposed || !['all', 'inbound', 'outbound'].includes(value) || value === distributionState.direction) return;
+        navigation.deselect(); distributionState.resetNavigation();
+        distributionState.direction = value;
+        try { document.defaultView?.localStorage.setItem('bpm.distribution.direction', value); } catch { /* Browser-local only. */ }
+        update(dashboard.peers); updateLensChrome();
     }
 
     /** Replace callbacks while preserving the live object held by child controllers.
@@ -361,7 +384,7 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
     /** @param {string} field */
     function buildDataProviderHtml(field) { return summaryView.buildDataProviderHtml(computeSummaryData(), field); }
 
-    function buildStablePeersHtml() { return summaryView.buildStablePeersHtml(computeSummaryData(), dashboard.peers); }
+    function buildStablePeersHtml() { return summaryView.buildStablePeersHtml(computeSummaryData(), model.scopedPeers); }
 
     function buildFastestProvHtml() { return summaryView.buildFastestProvHtml(computeSummaryData()); }
     /** @param {Parameters<import('../types').DistributionNavigation['refreshSelectionViews']>} args */
@@ -370,7 +393,11 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
     /** @param {import('../types').Peer[]} peers */
     function update(peers) {
         if (disposed) return;
-        if (!model.update(peers)) return;
+        const changed = model.update(peers);
+        if (!changed && !pendingPresentation) return;
+        if (!surfaceVisible) { pendingPresentation = true; return; }
+        pendingPresentation = false;
+        presentation.updateCoverage();
         const pendingCount = peers.filter(peer => peer.location_status === 'pending').length;
         const loading = peers.length > 0 && pendingCount / peers.length > 0.1;
         donutController.updateLoading(pendingCount, loading);
@@ -588,11 +615,14 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
         document, state: distributionState, donut: donutController,
         getNavigation: () => navigation, getElements: () => elements,
         onElements: next => { elements = next; }, updateLensChrome, renderCenter,
+        onDirection: setDirection,
     });
 
     function dispose() {
         if (disposed) return;
         disposed = true;
+        coveringObserver?.disconnect();
+        document.removeEventListener?.('visibilitychange', syncVisibility);
         controls.dispose();
         if (initialized) {
             navigation.exitFocusedMode();
@@ -611,6 +641,15 @@ export function create({ dashboard, hooks: initialHooks = {}, document = globalT
         getSelectedAs, getColorForAs, enterFocusedMode, exitFocusedMode,
         isFocusedMode, openPeerDetailPanel, closePeerPopup, openNetworkPanel,
         setLegendsHidden, isPeerDetailActive: () => distributionState.peerDetailActive,
+        setDirection,
+        /** @param {boolean} visible */
+        setVisible(visible) {
+            if (surfaceVisible === visible) return;
+            surfaceVisible = visible;
+            syncVisibility();
+            if (!visible) stopDonutAnimation();
+            else { pendingPresentation = true; update(dashboard.peers); }
+        },
         dispose,
     });
 }

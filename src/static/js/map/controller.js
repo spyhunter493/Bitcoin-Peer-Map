@@ -15,8 +15,8 @@ import * as BPMPeerRefresh from '../peers/refresh.js';
 import * as BPMPeerTable from '../peers/table.js';
 import * as BPMPeerActions from '../peers/actions.js';
 import * as BPMModal from '../core/modal.js';
-function create() {
-    'use strict';
+/** @param {{onInspectPeer?:(peer:import('../types').Peer, origin?:unknown)=>void}} [options] */
+function create(options = {}) {
     const dashboard = BPMDashboard;
     const BPMDistribution = BPMDistributionController.create({ dashboard });
     /** @type {import('../types').MapView} */
@@ -261,6 +261,7 @@ function create() {
         distribution: BPMDistribution,
         mapView,
         settings: advSettings,
+        onInspectPeer: options.onInspectPeer,
         onAction(action) {
             switch (action.type) {
                 case 'highlight':
@@ -554,6 +555,7 @@ function create() {
 
         // [PRIVATE-NET] Update mini donut below public donut
         renderPnMiniDonut();
+        renderer.invalidate();
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -723,6 +725,7 @@ function create() {
         renderTable: () => peerTable.renderPeerTable(),
         highlightRow: (peerId, scroll) => peerTable.highlightTableRow(peerId, scroll),
         openPeerDetail: (peer, source, groupPeerIds) => {
+            if (options.onInspectPeer) { options.onInspectPeer(peer, { source, groupPeerIds }); return true; }
             BPMDistribution.openPeerDetailPanel(peer, source, groupPeerIds);
             return true;
         },
@@ -838,6 +841,7 @@ function create() {
 
         // Provide integration hooks
         distribution.setHooks({
+            inspectPeer: options.onInspectPeer,
             drawLinesForAs: mapNavigation.drawLinesForAs,
             drawLinesForAllAs: mapNavigation.drawLinesForAllAs,
             clearAsLines: mapNavigation.clearAsLines,
@@ -964,6 +968,14 @@ function create() {
         const notice = peerTable.applyView(view); updateBadgeStates(); updatePrivateNetUI();
         return notice;
     }
-    return Object.freeze({ start: init, dispose, captureView: () => peerTable.captureView(), applyView });
+    return Object.freeze({ start: init, dispose, captureView: () => peerTable.captureView(), applyView,
+        /** @param {number} id */
+        getPeer: (id) => dashboard.byId.get(id),
+        getPeers: () => dashboard.peers,
+        /** @param {number} id @param {string} network */
+        requestDisconnect: (id, network) => peerActions.showDisconnectDialog(id, network),
+        /** @param {boolean} value */
+        setVisible(value) { renderer.setVisible(value); BPMDistribution.setVisible(value); if (value) renderer.resize(); },
+    });
 }
 export { create };

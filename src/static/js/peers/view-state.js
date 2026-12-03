@@ -13,11 +13,20 @@ export function validateFilter(filter, depth = 0) {
 export function resolveSavedFilter(peers, filter) {
     validateFilter(filter);
     if (!filter) return peers;
+    /** @type {import('../types').PeerFilter[]} */
+    const directions = [];
+    /** @param {import('../types').PeerFilter} value */
+    function collect(value) {
+        if (value.kind === 'direction') directions.push(value);
+        if (value.kind === 'all' && value.filters) value.filters.forEach(collect);
+    }
+    collect(filter);
+    const scoped = directions.length ? filters.resolve(peers, { kind: 'all', filters: directions }) : peers;
     const topGroups = {
-        provider: aggregateProviders(peers).groups.slice(0, 8).map(group => group.asNumber),
-        country: aggregateCountries(peers).groups.slice(0, 8).map(group => group.countryCode || ''),
+        provider: aggregateProviders(scoped).groups.slice(0, 8).map(group => group.asNumber),
+        country: aggregateCountries(scoped).groups.slice(0, 8).map(group => group.countryCode || ''),
     };
-    return filters.resolve(peers, filter, topGroups);
+    return filters.resolve(scoped, filter, topGroups);
 }
 /** @param {ReturnType<typeof import('../core/dashboard-state.js').create>} dashboard @returns {import('../types').PeerFilter | null} */
 export function captureFilter(dashboard) {
@@ -36,6 +45,7 @@ export function captureFilter(dashboard) {
         if (descriptor) parts.push(descriptor);
         if (state.subSubFilterProvider) parts.push({ kind: 'provider', key: state.subSubFilterProvider });
         if (!parts.length) throw new Error('This temporary selection cannot be saved. Choose a named provider, country, network, or category first.');
+        if (state.direction !== 'all') parts.unshift({ kind: 'direction', key: state.direction === 'inbound' ? 'IN' : 'OUT' });
     }
     /** @type {import('../types').PeerFilter | null} */
     const result = parts.length > 1 ? { kind: 'all', filters: parts } : parts[0] || null;

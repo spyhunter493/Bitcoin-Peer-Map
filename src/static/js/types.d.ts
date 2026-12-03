@@ -275,6 +275,7 @@ export interface DistributionValues {
     summarySelected: boolean;
     activeNetwork: string | null;
     lens: 'provider' | 'country';
+    direction: 'all' | 'inbound' | 'outbound';
     hoveredProvider: string | null;
     hoveringAll: boolean;
     focusedHoverProvider: string | null;
@@ -412,6 +413,7 @@ export interface Camera extends Point {
     zoom: number;
 }
 export interface DistributionHooks {
+    inspectPeer?: (peer:Peer, origin?:unknown) => void;
     drawLinesForAs(asNumber: string, peerIds: number[], color: string | null): void;
     drawLinesForAllAs(groups: { asNum: string; peerIds: number[]; color: string }[]): void;
     clearAsLines(): void;

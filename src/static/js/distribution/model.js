@@ -26,6 +26,8 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
     let countryDonutSegments = [];
     let distributionScore = 0, totalPeers = 0;
     let countryDistributionScore = 0, countryTotalPeers = 0;
+    /** @type {import('../types').Peer[]} */
+    let scopedPeers = [];
 
     /** Apply each changed snapshot once per instance. Replacement still happens
      * for identical snapshots so current peer objects remain authoritative.
@@ -33,18 +35,19 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
      */
     function update(peers) {
         dashboard.replace(peers);
-        const signature = JSON.stringify(peers);
+        const signature = distributionState.direction + ':' + JSON.stringify(peers);
         if (signature === snapshotSignature) return false;
         snapshotSignature = signature;
         const now = nowSeconds();
-        const providers = distributionData.aggregateProviders(peers, now);
+        scopedPeers = distributionData.scopeDirection(peers, distributionState.direction);
+        const providers = distributionData.aggregateProviders(scopedPeers, now);
         asGroups = providers.groups;
         totalPeers = providers.total;
         distributionScore = distributionData.distributionScore(asGroups, totalPeers);
         donutSegments = distributionData.buildDonutSegments(asGroups, totalPeers, {
             maxSegments: MAX_SEGMENTS, palette: PALETTE, othersNoun: 'providers',
         });
-        const countries = distributionData.aggregateCountries(peers, now);
+        const countries = distributionData.aggregateCountries(scopedPeers, now);
         countryGroups = countries.groups;
         countryTotalPeers = countries.total;
         countryDistributionScore = distributionData.distributionScore(countryGroups, countryTotalPeers);
@@ -175,7 +178,8 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
             'Based on Herfindahl\u2013Hirschman Index (HHI)\n' +
             'Higher = more evenly distributed peers across ' +
             noun + '\nAmong public peers with known ' + (isCountryLens() ? 'country' : 'provider') + ' only.\n' +
-            distributionData.coverageLabel(distributionData.distributionCoverage(dashboard.peers, isCountryLens() ? 'country' : 'provider'))
+            'Direction: ' + distributionState.direction + '\n' +
+            distributionData.coverageLabel(distributionData.distributionCoverage(scopedPeers, isCountryLens() ? 'country' : 'provider'))
         );
     }
 
@@ -203,7 +207,7 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
             score: distributionScore,
             groups: asGroups,
             segments: donutSegments,
-            peers: dashboard.peers,
+            peers: scopedPeers,
             connectionTypeLabels: CONN_TYPE_LABELS,
             nowSeconds: nowSeconds(),
         });
@@ -211,7 +215,7 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
     }
 
     function computeCountrySummaryData() {
-        const data = distributionData.computeCountrySummaryData(countryGroups, countryTotalPeers, countryDistributionScore, dashboard.peers);
+        const data = distributionData.computeCountrySummaryData(countryGroups, countryTotalPeers, countryDistributionScore, scopedPeers);
         return { ...data, quality: data.coverage.known ? getQuality(countryDistributionScore) : { word: 'Unavailable', cls: '' } };
     }
 
@@ -294,6 +298,8 @@ export function create({ dashboard, palette: PALETTE, maxSegments: MAX_SEGMENTS,
 
     return Object.freeze({
         update,
+        get scopedPeers() { return scopedPeers; },
+        getActiveCoverage: () => distributionData.distributionCoverage(scopedPeers, isCountryLens() ? 'country' : 'provider'),
         isCountryLens,
         getActiveGroups,
         getActiveSegments,

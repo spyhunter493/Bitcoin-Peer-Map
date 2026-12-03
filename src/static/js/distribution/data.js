@@ -68,10 +68,17 @@ function getHostingLabel(peers) {
  * @param {number} percentage
  */
 function getRisk(percentage) {
-    if (percentage >= 50) return { level: 'critical', label: 'Critical \u2014 Dominates Peers' };
+    if (percentage >= 50) return { level: 'high', label: 'Majority Concentration' };
     if (percentage >= 30) return { level: 'high', label: 'High Concentration' };
     if (percentage >= 15) return { level: 'moderate', label: 'Moderate Concentration' };
     return { level: 'low', label: '' };
+}
+
+/** @param {import('../types').Peer[]} peers
+ * @param {'all'|'inbound'|'outbound'} direction */
+export function scopeDirection(peers, direction) {
+    if (direction === 'all') return peers;
+    return peers.filter(peer => peer.direction === (direction === 'inbound' ? 'IN' : 'OUT'));
 }
 
 /**

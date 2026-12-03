@@ -6,6 +6,7 @@ import * as Basemap from './basemap.js';
 import * as PeerRenderer from './peer-renderer.js';
 import * as ConnectionRenderer from './connection-renderer.js';
 import * as performancePolicy from '../core/performance.js';
+import { create as createScheduler } from '../core/render-scheduler.js';
 
 /** @typedef {object} Options
  * @property {import('../types').MapView} mapView
@@ -32,12 +33,17 @@ import * as performancePolicy from '../core/performance.js';
  * @param {Options} options
  */
 export function create(options) {
-    let running = false, frameHandle = 0;
-    function queueFrame() { if (running) frameHandle = requestAnimationFrame(frame); }
+    let running = false, surfaceVisible = true;
+    const scheduler = createScheduler({ draw: frame,
+        requestFrame: callback => window.requestAnimationFrame(callback),
+        cancelFrame: id => window.cancelAnimationFrame(id),
+        setTimer: (callback, delay) => window.setTimeout(callback, delay),
+        clearTimer: id => window.clearTimeout(id),
+    });
     const { mapView, view, canvas, ctx, basemapCanvas, baseCtx, interaction, privateState } = options;
     const CFG = options.config;
     const PRIVATE_NETS = new Set(['onion', 'i2p', 'cjdns']);
-    const basemap = Basemap.create({ ...options, getDpr: () => basemapDpr, getWrapOffsetsFor });
+    const basemap = Basemap.create({ ...options, getDpr: () => basemapDpr, getWrapOffsetsFor, onInvalidate: () => scheduler.invalidate() });
     const peers = PeerRenderer.create({ ...options, worldToScreen, getWrapOffsets });
     const { connectionCanvas } = options;
     const connectionCtx = /** @type {CanvasRenderingContext2D} */ (connectionCanvas.getContext('2d'));
@@ -66,12 +72,20 @@ export function create(options) {
     function invalidate() {
         lastScene = null;
         lastConnections = null;
+        scheduler.invalidate();
     }
     // Labels drawn before a web font arrives must not remain in a cached layer.
-    document.fonts.addEventListener('loadingdone', () => {
+    function fontsLoaded() {
         basemap.markBasemapDirty();
         invalidate();
-    });
+    }
+    function syncVisibility() {
+        scheduler.setVisible(surfaceVisible && !document.hidden && !document.body.classList.contains('modal-open'));
+    }
+    const coveringObserver = new MutationObserver(syncVisibility);
+    // UI transitions mutate shared camera/highlight state in their own handlers.
+    // Coalesce the event into one frame after those handlers have run.
+    const inputEvents = ['pointermove', 'pointerleave', 'click', 'keydown', 'touchmove'];
 
     /** @param {unknown[] | null} previous @param {unknown[]} next */
     const sameScene = (previous, next) => previous?.length === next.length &&
@@ -145,6 +159,7 @@ export function create(options) {
         document.body.classList.toggle('map-interacting', active);
         resizePeerLayer(active);
         if (!active && !basemap.basemapMatchesView()) basemap.markBasemapDirty();
+        invalidate();
     }
 
     /**
@@ -187,15 +202,9 @@ export function create(options) {
         }
     }
 
-    /** @param {number} timestamp */
+    /** @param {number} timestamp @returns {number|null} */
     function frame(timestamp) {
-        if (!running) return;
-        // Keep the last map frame behind dialogs. Polling still updates the
-        // scene, which is rendered again as soon as the final dialog closes.
-        if (document.body.classList.contains('modal-open')) {
-            queueFrame();
-            return;
-        }
+        if (!running) return null;
         const now = Date.now();
         const interacting = document.body.classList.contains('map-interacting');
         const performance = performancePolicy.getState();
@@ -204,8 +213,7 @@ export function create(options) {
         const moving = interacting || !cameraSettled(view, mapView.target);
         const frameInterval = 1000 / (moving ? performance.interactionFps : idleFps);
         if (timestamp - lastPeerFrameTime < frameInterval - 1) {
-            queueFrame();
-            return;
+            return Math.max(0, frameInterval - (timestamp - lastPeerFrameTime) - 16);
         }
         lastPeerFrameTime = timestamp;
 
@@ -250,12 +258,16 @@ export function create(options) {
         // their state changes, including the once-per-second age brightness ramp.
         const scene = sceneKey();
         const fading = !reducedMotion && now < fadingUntil;
+        const nextFrame = () => {
+            if (!settled || interacting || (!reducedMotion && (animatedPeers || fading))) return Math.max(0, frameInterval - 16);
+            if (reducedMotion && performance.preset !== 'static' && now < brightnessChangesUntil) return 1000 - now % 1000;
+            return null;
+        };
         const nextScene = [...scene, performance.revision, reducedMotion, fading,
             performance.preset !== 'static' && reducedMotion && now < brightnessChangesUntil ? Math.floor(now / 1000) : 0];
         if (settled && !interacting && (reducedMotion || (!animatedPeers && !fading)) &&
             sameScene(lastScene, nextScene)) {
-            queueFrame();
-            return;
+            return nextFrame();
         }
         lastScene = nextScene;
 
@@ -335,7 +347,7 @@ export function create(options) {
             if (hlNode) peers.drawHighlightRing(hlNode, now, wrapOffsets);
         }
 
-        queueFrame();
+        return nextFrame();
     }
 
     return Object.freeze({
@@ -347,17 +359,26 @@ export function create(options) {
         getWrapOffsets,
         findNodesAtScreen: peers.findNodesAtScreen,
         invalidate,
+        /** @param {boolean} value */
+        setVisible(value) { surfaceVisible = value; syncVisibility(); },
         markBasemapDirty() { basemap.markBasemapDirty(); invalidate(); },
         loadGeometry: basemap.loadGeometry,
         start() {
             if (running) return;
             running = true;
             stopPerformanceChanges = performancePolicy.subscribe(() => { basemap.markBasemapDirty(); invalidate(); });
-            queueFrame();
+            document.fonts.addEventListener('loadingdone', fontsLoaded);
+            document.addEventListener('visibilitychange', syncVisibility);
+            for (const event of inputEvents) document.addEventListener(event, invalidate, { capture: true, passive: true });
+            coveringObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            syncVisibility(); scheduler.start();
         },
         stop() {
             running = false;
-            cancelAnimationFrame(frameHandle); frameHandle = 0;
+            scheduler.stop(); coveringObserver.disconnect();
+            document.fonts.removeEventListener('loadingdone', fontsLoaded);
+            document.removeEventListener('visibilitychange', syncVisibility);
+            for (const event of inputEvents) document.removeEventListener(event, invalidate, true);
             stopPerformanceChanges?.(); stopPerformanceChanges = null;
         },
     });

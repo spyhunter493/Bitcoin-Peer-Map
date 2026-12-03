@@ -4,6 +4,7 @@ const DEFAULTS = Object.freeze({
     summarySelected: false,
     activeNetwork: null,
     lens: 'provider',
+    direction: 'all',
     hoveredProvider: null,
     hoveringAll: false,
     focusedHoverProvider: null,

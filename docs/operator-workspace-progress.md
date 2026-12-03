@@ -14,10 +14,10 @@
 
 | Workstream | Owner | Status |
 | --- | --- | --- |
-| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Starting |
-| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Starting |
-| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Starting |
-| Event-driven rendering, directional diversity, integration and final validation | root | Starting |
+| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Partial source; see backend handoff |
+| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Partial source; see frontend handoff |
+| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Core modules partial; see recovery handoff |
+| Event-driven rendering, directional diversity, integration and final validation | root | Source implemented; focused unit tests pass; browser integration pending |
 
 Agents must report exact files, validation, interfaces, and remaining integration here or in their handoff. Root owns this progress file and final integration.
 
@@ -40,7 +40,9 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 
 ## Validation log
 
-No implementation checks run yet. Record exact commands, Node version, outcomes and log paths here as work completes; never count partial or interrupted checks as passing.
+- Node26.13 scheduler/direction/model/controls/distribution focused suites:19 passed,0 failed. See [rendering handoff](operator-rendering-handoff.md) for files and remaining browser validation.
+- Frozen baseline performance report: `/tmp/bpm-operator-baseline-benchmark-valid.log`; normal/reduced14/125/500 peers. The non-valid log was covered by a disclaimer and must not be used.
+- Overall type checks still fail while the frontend/backend workstreams are incomplete. Most recent diagnostic log `/tmp/bpm-operator-types.log`; no overall pass claimed.
 
 ## Open integration notes
 
@@ -53,4 +55,6 @@ No implementation checks run yet. Record exact commands, Node version, outcomes 
 
 ## Last completed checkpoint
 
-- Created the feature branch and durable plan/progress records before implementation.
+- Created branch and committed plan/progress as8152ebc.
+- All three agents hit a usage limit once. After user `res`, each resumed and wrote a durable per-workstream handoff. Do not infer completion from source files merely existing.
+- Root rendering/diversity source and focused regression checkpoint ready; full UI/API/recovery integration remains outstanding.
