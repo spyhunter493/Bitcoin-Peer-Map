@@ -95,7 +95,8 @@ export default async function assertMapInput(browser, baseUrl) {
         const panned = await hashes();
         assert.notDeepEqual(panned[0], zoomedOut[0], 'dragging pans the cached map and redraws on release');
         assert.deepEqual(await dimensions(), { width: 1800, height: 1350 });
-        assert.equal(await page.locator('.peer-detail-popup').count(), 0, 'a drag does not select a peer');
+        assert.equal(await page.locator('#workspace-inspector').isVisible(), false, 'a drag does not open the peer inspector');
+        assert.equal(await page.locator('body').getAttribute('data-workspace'), 'dashboard', 'dragging keeps the map workspace active');
 
         const wheelDimensions = await canvas.evaluate(element => {
             element.dispatchEvent(new WheelEvent('wheel', {
@@ -138,11 +139,13 @@ export default async function assertMapInput(browser, baseUrl) {
             }
             const wrapped = await hashes();
             assert.deepEqual(wrapped[0], initial[0], 'geography repeats after panning across eight complete worlds');
-            const point = await page.evaluate(() => window.wrappedMapPoints.find(point => point.x > 100 && point.x < 800 && point.y > 70 && point.y < 550));
+            const point = await page.evaluate(() => window.wrappedMapPoints.find(point => point.x > 100 && point.x < 800 && point.y > 70 && point.y < 550 &&
+                document.elementFromPoint(point.x, point.y) === document.getElementById('worldmap')));
             assert.ok(point, 'wrapped copies still render peer dots');
-            await canvas.dispatchEvent('mousemove', { clientX: point.x, clientY: point.y });
+            await page.mouse.move(point.x, point.y);
             await page.waitForSelector('#node-tooltip:not(.hidden)');
-            await page.locator('#peer-tbody tr.row-highlight').first().dispatchEvent('mouseover');
+            assert.equal(await page.locator('#workspace-inspector').isVisible(), false, 'wrapped dot hover remains a floating preview');
+            await page.locator('#peer-tbody tr.row-highlight').first().hover();
             assert.notDeepEqual((await hashes())[1], wrapped[1], 'wrapped peer hover still draws highlight rings');
             await page.mouse.move(10, 10);
             await page.locator('#zoom-reset').click();

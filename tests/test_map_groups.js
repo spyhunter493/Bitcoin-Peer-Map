@@ -53,29 +53,43 @@ export default async function assertMapGroups(browser, baseUrl) {
         peers = peers.filter(peer => peer.id !== 1);
         await poll();
         assert.deepEqual(await rows(), [2, 90]);
-        await page.locator('#node-tooltip [data-peer-id="2"]').click();
-        await page.waitForSelector('.peer-detail-popup.visible');
-        assert.equal(await page.locator('.peer-popup-back').count(), 1);
-        assert.match(await page.locator('.peer-detail-popup').textContent(), /CountryNew Zealand/);
-        assert.match(await page.locator('.peer-detail-popup').textContent(), /City—/);
         const listeners = () => page.evaluate(() => window.testPointerListeners.size);
         const before = await listeners();
-        await page.locator('.peer-popup-header').dispatchEvent('mousedown', { clientX: 100, clientY: 100 });
-        assert.equal(await listeners(), before + 2);
-        await page.locator('.peer-popup-back').dispatchEvent('click');
-        await page.waitForSelector('.multi-peer-row');
-        assert.equal(await listeners(), before, 'replacing a dragged popup releases its listeners');
+        const selected = peers.find(peer => peer.id === 2);
+        await page.locator('#node-tooltip [data-peer-id="2"]').click();
+        await page.waitForSelector('#workspace-inspector:not([hidden]) .workspace-inspector-details');
+        assert.equal(await page.locator('.workspace-inspector-header code').textContent(), selected.addr);
+        assert.match(await page.locator('.workspace-inspector-details').textContent(), /Peer ID#2/);
+        assert.match(await page.locator('.workspace-inspector-details').textContent(), /CountryNew Zealand/);
+        assert.match(await page.locator('.workspace-inspector-details').textContent(), /City—/);
+        assert.equal(await page.locator('.workspace-inspector-details .peer-popup-resize-handle').isVisible(), false);
+        await page.locator('.workspace-inspector-details .peer-popup-header').dispatchEvent('mousedown', { clientX: 100, clientY: 100 });
+        assert.equal(await listeners(), before, 'a full-page inspector does not attach popup drag listeners');
+
+        // Polling continues while inspecting. A departed selection stays tied
+        // to its original connection, and Back restores the live map group.
         peers = peers.filter(peer => peer.id !== 2).concat({ ...initial[0], id: 91 });
         await poll();
-        assert.deepEqual(await page.locator('.multi-peer-row').evaluateAll(elements => elements.map(el => Number(el.dataset.peerId))), [90, 91]);
-        await page.locator('.multi-peer-row[data-peer-id="90"]').click();
-        await page.waitForSelector('.peer-popup-resize-handle');
-        await page.locator('.peer-popup-resize-handle').dispatchEvent('mousedown', { clientX: 100, clientY: 100 });
-        assert.equal(await listeners(), before + 2);
-        await page.locator('.peer-popup-back').dispatchEvent('click');
-        assert.equal(await listeners(), before, 'replacing a resized popup releases its listeners');
-        await page.locator('.peer-popup-close').click();
-        await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+        await page.locator('#inspector-status').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('.workspace-inspector-header code').textContent(), selected.addr, 'departure never retargets the inspector to another group member');
+        assert.equal(await page.locator('#inspector-disconnect').isDisabled(), true);
+        await page.locator('#inspector-back').click();
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+        await page.locator('#node-tooltip.pinned:not(.hidden)').waitFor({ state: 'visible' });
+        assert.deepEqual(await rows(), [90, 91], 'Back returns to the same location group with current membership');
+        assert.deepEqual(await page.locator('#node-tooltip').evaluate(el => [el.style.left, el.style.top]), geometry);
+        assert.equal(await listeners(), before, 'Back leaves no inspector pointer listeners');
+        await page.locator('#node-tooltip [data-peer-id="90"]').click();
+        await page.waitForSelector('#workspace-inspector:not([hidden]) .workspace-inspector-details');
+        assert.match(await page.locator('.workspace-inspector-details').textContent(), /Peer ID#90/);
+        await page.locator('#inspector-back').click();
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+        await page.locator('#node-tooltip .tt-group-close').click();
+        await page.waitForFunction(() => {
+            const tooltip = document.getElementById('node-tooltip');
+            return tooltip.classList.contains('hidden') && getComputedStyle(tooltip).opacity === '0' && getComputedStyle(tooltip).pointerEvents === 'none';
+        });
+        assert.equal(await listeners(), before);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
 }
