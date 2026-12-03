@@ -11,6 +11,8 @@
 ## Validation and artifacts
 
 - Node26.13 focused scheduler/direction/model/controls/distribution suites: **19 passed**, zero failures.
+- Frozen root-checkpoint Firefox browser verification passed: static idle has zero scheduler callbacks/redraws; zoom wakes rendering; covering Node Metrics dialog parks and Escape resumes; no page errors.
+- Geo capture integration helper added: optional `GeoDatabase.setPersistenceGate`, `updateInProgress`, admission-aware background saves/imports. Focused new capture tests plus existing GeoIP suite: **27 passed**, log `/tmp/bpm-operator-geo-capture.log`. Runtime/API writer admission wiring still pending backend checkpoint.
 - Wider type check currently fails in unfinished frontend workspace files; root-owned errors observed earlier were corrected. Do not claim overall types pass until integration finishes.
 - Frozen v2.2.0 baseline checkout: `/tmp/bpm-operator-baseline`. Script `/tmp/bpm-operator-baseline-benchmark.mjs`, valid result `/tmp/bpm-operator-baseline-benchmark-valid.log`.
 - Baseline fixture originally opened the Antarctica dialog and produced invalid covered-map results. The valid script now marks that disclaimer seen and rejects covering dialogs before measurement. The first log without `-valid` is NOT a valid comparison.
@@ -18,7 +20,7 @@
 
 ## Remaining
 
-1. Verify real Static, modal and workspace parking in browser, plus immediate hover/pan/zoom/geometry/preferences wakeups and no listener/frame leaks on repeated navigation.
+1. Verify the integrated workspace parking, immediate hover/pan/geometry/preferences wakeups and no listener/frame leaks on repeated navigation. Frozen-checkpoint Static/modal/zoom Firefox checks passed; full new UI still needs its own validation.
 2. Browser-check direction controls/coverage, group drilldowns, direction changes and saved view clearing/export. Existing table saved-filter capture now adds direction for active distribution selections.
 3. Improve benchmark script in repo to dismiss known fixture disclaimer, count RAF as well as redraws, and compare normal/reduced/static with new full app after integration.
 4. Check all type/lifecycle/layout suites after frontend/backend contracts land, inspect changed CSS geometry at1280/1440/1920 and narrow/zoom.

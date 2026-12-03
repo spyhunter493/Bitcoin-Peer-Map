@@ -41,6 +41,10 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 ## Validation log
 
 - Node26.13 scheduler/direction/model/controls/distribution focused suites:19 passed,0 failed. See [rendering handoff](operator-rendering-handoff.md) for files and remaining browser validation.
+- Frozen root rendering checkpoint Firefox browser checks passed (static idle, zoom, dialog parking/resume, no JS errors).
+- Geo admission/capture tests and existing Geo suite:27 passed,0 failed, `/tmp/bpm-operator-geo-capture.log`.
+- Backend agent initial existing monitoring/policy tests:50 passed, `/tmp/bpm-operator-backend-focused.log`; new edge-case/contract coverage still in progress.
+- Recovery agent initial focused archive/gate/restore/browser preference tests:14 passed; real application writer fence and HTTP integration still outstanding.
 - Frozen baseline performance report: `/tmp/bpm-operator-baseline-benchmark-valid.log`; normal/reduced14/125/500 peers. The non-valid log was covered by a disclaimer and must not be used.
 - Overall type checks still fail while the frontend/backend workstreams are incomplete. Most recent diagnostic log `/tmp/bpm-operator-types.log`; no overall pass claimed.
 
