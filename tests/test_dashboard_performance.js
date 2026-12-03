@@ -134,7 +134,8 @@ export default async function assertDashboardPerformance(browser) {
         const middleId = middleIds[Math.floor(middleIds.length / 2)];
         await page.evaluate(id => {
             window.retainedRow = document.querySelector(`#peer-tbody tr[data-id="${id}"]`);
-            window.retainedCell = window.retainedRow.cells[12];
+            window.pingColumnIndex = [...document.querySelectorAll('#peer-thead th')].findIndex(header => header.dataset.sort === 'ping_ms');
+            window.retainedCell = window.retainedRow.cells[window.pingColumnIndex];
             window.retainedScroll = document.querySelector('.peer-table-wrap').scrollTop;
             window.tableMutations = 0;
             window.columnMutations = 0;
@@ -150,8 +151,8 @@ export default async function assertDashboardPerformance(browser) {
         await poll();
         assert.equal(await page.evaluate(id => {
             const row = document.querySelector(`#peer-tbody tr[data-id="${id}"]`);
-            return row === window.retainedRow && row.cells[12] === window.retainedCell &&
-                row.cells[12].textContent === '999ms' && document.querySelector('.peer-table-wrap').scrollTop === window.retainedScroll;
+            return row === window.retainedRow && row.cells[window.pingColumnIndex] === window.retainedCell &&
+                row.cells[window.pingColumnIndex].textContent === '999ms' && document.querySelector('.peer-table-wrap').scrollTop === window.retainedScroll;
         }, middleId), true, 'changed polls preserve mounted rows, cells, and scroll position');
 
         await scroll(0);
@@ -176,8 +177,11 @@ export default async function assertDashboardPerformance(browser) {
         await page.keyboard.press('Escape');
 
         await page.locator('#peer-tbody tr[data-id="499"]').click();
-        await page.waitForSelector('.peer-detail-popup');
-        assert.equal(await page.locator('#peer-tbody').getAttribute('data-peer-count'), '1', 'selecting a row still focuses that peer');
+        await page.locator('#inspector-content .peer-popup-section').first().waitFor();
+        assert.equal(await page.locator('.workspace-inspector-header code').textContent(), peers.find(peer => peer.id === 499).addr);
+        await page.locator('#inspector-back').click();
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+        assert.equal(await page.locator('#peer-tbody').getAttribute('data-peer-count'), '1', 'returning from inspection retains the selected peer filter');
 
         // Exercise revealing an unmounted peer through the same viewport module
         // used by map/table cross-highlighting, without adding production test hooks.

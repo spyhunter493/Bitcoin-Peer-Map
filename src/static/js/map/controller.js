@@ -725,8 +725,8 @@ function create(options = {}) {
         tooltips: mapTooltips,
         renderTable: () => peerTable.renderPeerTable(),
         highlightRow: (peerId, scroll) => peerTable.highlightTableRow(peerId, scroll),
-        openPeerDetail: (peer, source, groupPeerIds) => {
-            if (options.onInspectPeer) { options.onInspectPeer(peer, { source, groupPeerIds }); return true; }
+        openPeerDetail: (peer, source, groupPeerIds, origin) => {
+            if (options.onInspectPeer) { options.onInspectPeer(peer, origin || { source, groupPeerIds }); return true; }
             BPMDistribution.openPeerDetailPanel(peer, source, groupPeerIds);
             return true;
         },
@@ -739,6 +739,12 @@ function create(options = {}) {
         selectPrivatePeer,
         clearPrivatePeer: () => privateNetwork.clearPeerFromMap(),
     });
+
+    /** @param {Event} event */
+    function restoreInspectionOrigin(event) {
+        mapNavigation.restoreInspectionOrigin(/** @type {CustomEvent<{origin:unknown}>} */ (event).detail?.origin);
+        renderer.invalidate();
+    }
 
     const mapInput = BPMMapInput.create({
         canvas,
@@ -899,6 +905,7 @@ function create(options = {}) {
         antDialog?.close(false);
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         window.removeEventListener('pagehide', handlePageHide);
+        document.removeEventListener('bpm:restore-inspection-origin', restoreInspectionOrigin);
     }
 
     let started = false;
@@ -938,6 +945,7 @@ function create(options = {}) {
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('pagehide', handlePageHide);
+        document.addEventListener('bpm:restore-inspection-origin', restoreInspectionOrigin);
 
         showAntarcticaDisclaimerOnce();
 

@@ -42,8 +42,8 @@ function fixture({ popup = true, latitude = 0 } = {}) {
         },
         renderTable: () => events.push('table'),
         highlightRow() {},
-        openPeerDetail: (peer, source, ids) => {
-            opened.push({ id: peer.id, source, ids });
+        openPeerDetail: (peer, source, ids, origin) => {
+            opened.push({ id: peer.id, source, ids, origin });
             return popup;
         },
         closePeerPopup() {},
@@ -125,6 +125,21 @@ test('camera framing reads layout after the peer popup opens', () => {
     });
     navigation.selectTablePeer(1);
     assert.ok(Math.abs(f.target.y + 40.0666666667) < 1e-6);
+});
+
+test('returning from inspection restores the group location with current peer membership', () => {
+    const f = fixture();
+    f.navigation.selectGroup(f.nodes, 600, 450);
+    const selection = structuredClone(f.dashboard.interaction.groupSelection);
+    f.navigation.selectGroupPeer(1, false);
+    assert.equal(f.dashboard.interaction.groupSelection, null);
+    // Every original connection may leave while the inspector is open.
+    f.replace([3, 4, 5].map(id => ({ id, network: 'ipv4', lat: 0, lon: id === 5 ? 90 : 0, as: 'AS1 Example' })));
+    f.navigation.restoreInspectionOrigin(f.opened[0].origin);
+    assert.deepEqual(f.dashboard.interaction.groupSelection, selection);
+    assert.deepEqual([...f.dashboard.interaction.mapFilterPeerIds], [3, 4]);
+    assert.deepEqual(f.dashboard.interaction.groupedNodes.map(node => node.peerId), [3, 4]);
+    assert.deepEqual(f.target, { x: 0, y: 0, zoom: 1 });
 });
 
 test('table details open for a peer without a rendered map node', () => {

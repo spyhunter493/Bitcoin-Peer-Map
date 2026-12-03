@@ -999,7 +999,7 @@ export interface MapNavigationOptions {
     tooltips: ReturnType<typeof import('./map/tooltips.js').create>;
     renderTable(): void;
     highlightRow(peerId: number | null, scrollIntoView?: boolean): void;
-    openPeerDetail(peer: Peer, source: string, groupPeerIds?: number[]): boolean;
+    openPeerDetail(peer: Peer, source: string, groupPeerIds?: number[], origin?: MapInspectionOrigin): boolean;
     closePeerPopup(): void;
     isPeerDetailActive(): boolean;
     onMapClick(): boolean;
@@ -1010,4 +1010,11 @@ export interface MapNavigationOptions {
     clearPrivatePeer(): void;
     schedule?: (callback: () => void, delay: number) => number;
     cancelScheduled?: (timer: number) => void;
+}
+export interface MapInspectionOrigin {
+    source: string;
+    groupPeerIds?: number[];
+    groupSelection: MapInteraction['groupSelection'];
+    view: Camera;
+    target: Camera;
 }

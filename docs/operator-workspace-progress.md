@@ -5,7 +5,7 @@
 - Repository: `/home/projects/bpm`; branch: `codex/operator-workspace-recovery`.
 - Starting commit: `0f0d2ec1f2aedf2a66bb7f96f62f1074b46e17f1` (v2.2.0).
 - Approved scope and decisions: [implementation plan](operator-workspace-plan.md).
-- Current phase: integrating the implemented workstreams and migrating browser regressions to the full-page UI. Not ready to merge yet.
+- Current phase: all eight workstreams implemented; resolving final history review findings and migrating browser regressions to the full-page UI. Not ready to merge yet.
 - Before continuing, read `/home/projects/AGENTS.md`, this file, the plan, `git status --short`, and recent commits. Preserve unfinished changes and inspect live agent ownership before editing their files.
 - Runtime: Node `>=26 <27`; available tested binary `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin/node`. Put that directory first in PATH for npm/tests.
 - Production is not to be deployed or reconfigured as part of implementation validation. No extended soak or extra release gate.
@@ -14,10 +14,10 @@
 
 | Workstream | Owner | Status |
 | --- | --- | --- |
-| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Core committed dcd0fc4;62 focused tests pass; boundary follow-up pending |
-| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Source wired and manual browser flows pass; automated old/new browser regressions in progress |
-| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Core committed3733acc;14 focused tests and Chromium/Firefox UI pass; Node tools test migration pending |
-| Event-driven rendering, directional diversity, backup HTTP/runtime integration and final validation | root | Core commits5fb4245/f8234ec/5688869; real app backup+restore tests pass; complete browser/container verification pending |
+| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Core and boundary checks committed; three independent review fixes implemented, regressions and final full server suite pending |
+| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Source checkpoint da78073 committed; Essential presets, drafts and exact/address history pass Chromium; old browser helpers being migrated |
+| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Docker-only helper and extended production recovery smoke committed;17 focused tests and Chromium/Firefox recovery UI pass; map browser helper migration active |
+| Event-driven rendering, directional diversity, backup HTTP/runtime integration and final validation | root | Integration3330aaa/follow-up47ce569 committed; map-origin restoration added with9 passing units; complete browser/container/performance verification pending |
 
 Agents must report exact files, validation, interfaces, and remaining integration here or in their handoff. Root owns this progress file and final integration.
 
@@ -67,9 +67,19 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 
 ## Last completed checkpoint
 
-- Created branch and committed plan/progress as8152ebc.
-- Agents hit usage limits twice; user `res` resumed work each time. Per-workstream handoffs and commits preserve progress. Never infer completion from files merely existing.
-- Backend core dcd0fc4, recovery core3733acc and root rendering/gate checkpoints are committed. Root backup API/runtime integration and62 wider focused app/contract/runtime checks pass; integration checkpoint commit follows this update.
-- Current ownership: root app/runtime/OpenAPI/generated types/layout-server backup fixture/backup HTTP tests; frontend app.js/workspace/monitoring/policy UI and their browser tests; recovery agent six NodeTools browser tests and recovery helper race fix; backend remaining monitoring boundary tests.
-- Next root steps: finish broader contract/runtime focused tests (`/tmp/bpm-operator-integration-focused.log`), commit backup integration; finish own performance-presets test adaptation; full regression suites/image/recovery test/performance comparison/docs/PR+release.
-- Subsequent checkpoint: backup integration committed3330aaa; frontend core6d26861; backend boundary/docs363f94c/3a08aad; recovery NodeTools adaptations442d127, helper ownership3826a62 and NodeInfo refresh08d8d0e. Remaining frontend inspection/drafts/Essential presets and Docker-only recovery helper/container checks are active workstreams. Independent integration reviewer is read-only.
+- Plan/progress8152ebc; backend dcd0fc4/363f94c/3a08aad; recovery3733acc/3826a62/80b306b/f6d2e5e/9a10e94; root rendering5fb4245, Geo/benchmark f8234ec, capture5688869, HTTP/runtime3330aaa, revocation/docs47ce569; frontend6d26861/da78073.
+- New UI cases pass Chromium; four old focused policy/monitoring/saved-view/persistent-auth cases pass. Six NodeTools cases pass. Source types, assets and diff checks pass at the latest integration checkpoint; final reruns still required after remaining changes.
+- WebKit launches successfully using the cached Noble Playwright container libraries plus the current browser cache and Node26 mounts. Use this fallback for final WebKit checks, since host libraries are absent.
+- Map inspection origin now preserves the original clicked region and camera before selection clears it. Back resolves current live membership, including arrivals after every original peer left;9 navigation units pass. Recovery agent owns focused MapGroups/Input checks; root owns dashboard-performance and standalone distribution-lifecycle checks. Frontend owns remaining peer helpers and full layout registration.
+- Final ordering: finish/review backend pruning fixes; complete browser helper migrations; full backend/unit/types/API/assets/Compose/layout/security suites; production image and real backup/restore smoke; actual Docker-only helper/Compose fresh-volume startup; short same-harness performance comparison; docs/review/combined PR/required CI/merge/release. Production stays untouched.
+- Agents have been interrupted by usage limits; `res` continues this checklist. Never infer completion from files merely existing or a focused suite passing.
+
+## Active review findings to resolve before final validation
+
+Independent reviewer `operator_integration_review` reproduced three real backend boundary defects. Backend owner `fresh_policy_insights` is fixing them with focused regressions; do not merge/report final completion before that checkpoint:
+
+1. v2 global row/pressure pruning can delete old-sequence but still-active connection metadata; normal ticks update intervals only, so details may disappear until a transition.
+2. Cross-scope row deletion currently marks coverage loss only for the active scope, leaving other affected node scopes falsely complete. Mark every affected scope and review active interval preservation.
+3. Departed tracker eviction after4000 silently loses return detection while leaving its observation interval complete, allowing false no-return follow-up. Eviction must censor affected observation coverage honestly.
+
+Review/repro details are in the agents' messages; ask reviewer for exact tests if resuming. Root did not modify their owned monitoring files.
