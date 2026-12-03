@@ -76,7 +76,7 @@ function getRisk(percentage) {
 
 /** @param {import('../types').Peer[]} peers
  * @param {'all'|'inbound'|'outbound'} direction */
-export function scopeDirection(peers, direction) {
+export function scopeDirection(peers, direction = 'all') {
     if (direction === 'all') return peers;
     return peers.filter(peer => peer.direction === (direction === 'inbound' ? 'IN' : 'OUT'));
 }

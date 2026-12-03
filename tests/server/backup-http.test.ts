@@ -33,7 +33,8 @@ test('backup status/create/delete/download authorize before malformed input or s
         const address = await app.listen(0,'127.0.0.1'); assert.ok(address && typeof address !== 'string'); t.after(() => app.close());
         const base = `http://127.0.0.1:${address.port}`;
         const download = t.mock.method(runtime.backups,'download');
-        for (const headers of [{}, { Authorization:'Bearer viewer' }]) {
+        const deniedHeaders: Record<string,string>[] = [{}, { Authorization:'Bearer viewer' }];
+        for (const headers of deniedHeaders) {
             for (const path of ['/api/backups?bad=1','/api/backups/download?id=malformed']) for (const method of ['GET','HEAD']) {
                 const response = await fetch(base+path,{method,headers});
                 assert.ok([401,429].includes(response.status)); assert.equal(response.headers.get('cache-control'),'private, no-store');

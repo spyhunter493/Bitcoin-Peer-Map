@@ -1463,6 +1463,15 @@ body.modal-open > :not([data-modal-overlay]) *::after {
     animation-play-state: paused !important;
     transition: none !important;
 }
+/* Full-page workspaces cover the dashboard too. Keep independent wallet
+   rotation available while parking decorative map/status effects. */
+body[data-workspace]:not([data-workspace="dashboard"]) :is(.status-dot, .internet-dot, .fd-net-dot, #map-overlay, #as-distribution-container, #pn-container),
+body[data-workspace]:not([data-workspace="dashboard"]) :is(#map-overlay, #as-distribution-container, #pn-container) *,
+body[data-workspace]:not([data-workspace="dashboard"]) :is(#map-overlay, #as-distribution-container, #pn-container) *::before,
+body[data-workspace]:not([data-workspace="dashboard"]) :is(#map-overlay, #as-distribution-container, #pn-container) *::after {
+    animation-play-state: paused !important;
+    transition: none !important;
+}
 .modal-overlay {
     position: fixed;
     inset: 0;

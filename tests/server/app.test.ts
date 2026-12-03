@@ -285,7 +285,9 @@ test('GeoIP setters require explicit booleans and return authoritative values', 
         }
     }
     t.mock.method(runtime, 'setGeoipDbOnly', () => { throw new Error('Settings disk is full'); });
-    assert.equal((await get('/api/geodb/db-only', { method: 'POST', body: '{"enabled":true}' })).status, 500);
+    const unavailable = await get('/api/geodb/db-only', { method: 'POST', body: '{"enabled":true}' });
+    assert.equal(unavailable.status, 503);
+    assert.equal((await unavailable.json()).code, 'management_unavailable');
     assert.equal(runtime.connectivity.snapshot().geo_db_only_mode, false);
 });
 test('RPC overload returns a retry hint without retrying a mutation', async t => {

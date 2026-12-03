@@ -49,6 +49,10 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Capture participant tests:4 passed (admitted nested outcomes, flush/reopen order, partial failure, import busy, cancellation).
 - Whole-tree frontend/server type checks passed at the integration checkpoint, `/tmp/bpm-operator-integration-types.log` (later edits still require final checks).
 - Wider app/API-contract/runtime/backup integration tests:62 passed,0 failed, `/tmp/bpm-operator-integration-focused.log`.
+- Full backend run:630 tests,629 passed,1 failed on an old GeoIP500 expectation after broader private management handling. Full frontend units:177 tests,176 passed,1 failed on a legacy fixture with no distribution direction. Both corrected (sanitized503 management failure and defaultAll for absent direction); focused follow-up53/53 passed, `/tmp/bpm-operator-followup.log`. Final full reruns remain required after source freeze.
+- Performance preset + parked rendering browser checks passed Chromium and Firefox sequentially; explicit direction-control assertions added afterward and will be included in final browser runs.
+- Compose/deployment suite:40 passed, `/tmp/bpm-operator-compose.log`.
+- Root widened management-session watching to all admin POST handlers and checks revocation after streaming bodies. Backend added8 passing deterministic revocation regressions, including a transmitted action allowed to finish while its revoked response is suppressed.
 - Frozen baseline performance report: `/tmp/bpm-operator-baseline-benchmark-valid.log`; normal/reduced14/125/500 peers. The non-valid log was covered by a disclaimer and must not be used.
 - Older `/tmp/bpm-operator-types.log` captured partial-source failures and is superseded by the integration type-check log above.
 
@@ -68,3 +72,4 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Backend core dcd0fc4, recovery core3733acc and root rendering/gate checkpoints are committed. Root backup API/runtime integration and62 wider focused app/contract/runtime checks pass; integration checkpoint commit follows this update.
 - Current ownership: root app/runtime/OpenAPI/generated types/layout-server backup fixture/backup HTTP tests; frontend app.js/workspace/monitoring/policy UI and their browser tests; recovery agent six NodeTools browser tests and recovery helper race fix; backend remaining monitoring boundary tests.
 - Next root steps: finish broader contract/runtime focused tests (`/tmp/bpm-operator-integration-focused.log`), commit backup integration; finish own performance-presets test adaptation; full regression suites/image/recovery test/performance comparison/docs/PR+release.
+- Subsequent checkpoint: backup integration committed3330aaa; frontend core6d26861; backend boundary/docs363f94c/3a08aad; recovery NodeTools adaptations442d127, helper ownership3826a62 and NodeInfo refresh08d8d0e. Remaining frontend inspection/drafts/Essential presets and Docker-only recovery helper/container checks are active workstreams. Independent integration reviewer is read-only.

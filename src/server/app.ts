@@ -172,15 +172,15 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         },
         'GET /api/chain-tips': (_query, _req, _res, signal) => runtime.node.chainTips(signal),
         'GET /api/bans': (_query, _req, _res, signal) => runtime.node.bans(signal),
-        'POST /api/peer/connect': async (_query, req) => runtime.node.connect(parseAddress(await readJsonBody(req))),
-        'POST /api/peer/disconnect': async (_query, req) => runtime.node.disconnect(parsePeerId(await readJsonBody(req))),
-        'POST /api/peer/ban': async (_query, req) => runtime.node.ban(parsePeerId(await readJsonBody(req))),
-        'POST /api/peer/unban': async (_query, req) => runtime.node.unban(parseAddress(await readJsonBody(req))),
+        'POST /api/peer/connect': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.connect(parseAddress(body)); },
+        'POST /api/peer/disconnect': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.disconnect(parsePeerId(body)); },
+        'POST /api/peer/ban': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.ban(parsePeerId(body)); },
+        'POST /api/peer/unban': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.unban(parseAddress(body)); },
         'POST /api/bans/clear': () => runtime.node.clearBans(),
         'GET /api/connectivity': () => runtime.connectivity.snapshot(),
         'POST /api/connectivity/api-prompt-ack': () => { runtime.connectivity.acknowledgePrompt(); return { success: true }; },
-        'POST /api/geodb/db-only': async (_query, req) => { const disabled = runtime.setGeoipDbOnly(parseEnabled(await readJsonBody(req))); return { success: true, geo_db_only_mode: disabled, message: disabled ? 'API lookup disabled. To re-enable, return to this menu.' : 'API lookup re-enabled.' }; },
-        'POST /api/geodb/auto-update': async (_query, req) => { const enabled = runtime.setGeoipAutoUpdate(parseEnabled(await readJsonBody(req))); return { success: true, auto_update: enabled, message: enabled ? 'Auto-update enabled' : 'Auto-update disabled' }; },
+        'POST /api/geodb/db-only': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); const disabled = runtime.setGeoipDbOnly(parseEnabled(body)); return { success: true, geo_db_only_mode: disabled, message: disabled ? 'API lookup disabled. To re-enable, return to this menu.' : 'API lookup re-enabled.' }; },
+        'POST /api/geodb/auto-update': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); const enabled = runtime.setGeoipAutoUpdate(parseEnabled(body)); return { success: true, auto_update: enabled, message: enabled ? 'Auto-update enabled' : 'Auto-update disabled' }; },
         'POST /api/geodb/toggle-db-only': () => { throw new HttpError(410, 'This toggle endpoint has been retired. Reload the dashboard or use POST /api/geodb/db-only with {"enabled": boolean}.', 'endpoint_retired'); },
         'POST /api/geodb/toggle-auto-update': () => { throw new HttpError(410, 'This toggle endpoint has been retired. Reload the dashboard or use POST /api/geodb/auto-update with {"enabled": boolean}.', 'endpoint_retired'); },
         'POST /api/geodb/update': () => runtime.geoDatabase.update(),
@@ -196,8 +196,9 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
             repository: { github: GITHUB_REPOSITORY, url: repositoryUrl }, data: { data_dir: settings.data_dir },
         }),
         'GET /api/config/outbound': () => runtime.outbound.snapshot(),
-        'POST /api/config/outbound': async (_query, req) => {
+        'POST /api/config/outbound': async (_query, req, _res, signal) => {
             const payload = await readJsonBody(req);
+            signal.throwIfAborted();
             if (Object.keys(payload).some(key => !['preference', 'enabled'].includes(key))) {
                 throw new HttpError(422, 'body may contain only preference and enabled');
             }
@@ -221,8 +222,10 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         try {
             const url = new URL(req.url || '/', 'http://localhost');
             const method = req.method === 'HEAD' ? 'GET' : req.method;
+            const sessionPath = ['/api/view/verify','/api/admin/verify','/api/view/logout','/api/admin/logout'].includes(url.pathname);
             policyRequest = url.pathname === '/api/peer-policy' || url.pathname === '/api/peer-policy/status';
             managementRequest = url.pathname === '/api/wallets' || url.pathname.startsWith('/api/wallets/') || policyRequest || url.pathname.startsWith('/api/peer-policy/') || url.pathname==='/api/saved-views' || url.pathname.startsWith('/api/history/') || url.pathname==='/api/diagnostics' || url.pathname==='/api/alerts' || url.pathname.startsWith('/api/alerts/') || url.pathname==='/api/backups' || url.pathname.startsWith('/api/backups/');
+            managementRequest ||= method === 'POST' && url.pathname.startsWith('/api/') && !sessionPath;
             const credentialBearing = req.headers.authorization !== undefined || sessions.hasCredentials(req);
             const logout = ['/api/view/logout', '/api/admin/logout'].includes(url.pathname);
             const rememberedLogin = ['/api/view/verify', '/api/admin/verify'].includes(url.pathname) && req.headers['x-bpm-remember'] === '1';
@@ -349,9 +352,13 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
                 return;
             }
             if (managementRequest && !(error instanceof HttpError)) {
-                await sendResponse(req, res, policyRequest
+                const path = (req.url || '/').split('?')[0];
+                const failure = policyRequest
                     ? { detail: 'Inbound policy is unavailable. Check its saved settings and file permissions.', code: 'peer_policy_unavailable' }
-                    : { detail: 'Wallet data is unavailable. Check the node wallet RPC permissions and saved wallet settings.', code: 'wallet_unavailable' }, 503);
+                    : path.startsWith('/api/wallets')
+                        ? { detail: 'Wallet data is unavailable. Check the node wallet RPC permissions and saved wallet settings.', code: 'wallet_unavailable' }
+                        : { detail: 'The management request could not be completed. Check saved settings and storage, then retry.', code: 'management_unavailable' };
+                await sendResponse(req, res, failure, 503);
                 return;
             }
             if (!(error instanceof HttpError)) log.error(`Request failed (${req.method} ${(req.url || '/').split('?')[0]}): ${errorMessage(error)}`);

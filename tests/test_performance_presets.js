@@ -47,6 +47,13 @@ export default async function assertPerformancePresets(browser) {
     try {
         await page.goto(base, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => document.getElementById('peer-tbody').dataset.peerCount === '70' && window.presetDraws >= 3);
+        await page.locator('#as-direction').selectOption('inbound');
+        assert.match(await page.locator('#as-direction-coverage').textContent(), /Inbound connections.*35\/35/);
+        await page.locator('#as-direction').selectOption('outbound');
+        assert.match(await page.locator('#as-direction-coverage').textContent(), /Outbound connections.*35\/35/);
+        assert.match(await page.locator('#peer-match-count').textContent(), /70 of 70/,
+            'changing overview scope does not silently filter the peer list');
+        await page.locator('#as-direction').selectOption('all');
         const appearance = await page.evaluate(() => localStorage.getItem('bpm.peerTable.display'));
         assert.equal(await page.locator('html').getAttribute('data-performance-preset'), 'full');
         await choose('reduced');
