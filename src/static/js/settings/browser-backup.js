@@ -1,7 +1,7 @@
 import { rows as systemRows } from '../node/dashboard-display.js';
 
 export const MAX_DISPLAY_BACKUP_BYTES = 64 * 1024;
-const keys = ['bpm.theme', 'bpm.peerTable.display', 'bpm.system.display', 'bpm.performancePreset', 'bpm.displayDensity'];
+const keys = ['bpm.theme', 'bpm.peerTable.display', 'bpm.system.display', 'bpm.performancePreset', 'bpm.displayDensity', 'bpm.distribution.direction'];
 const booleans = new Set(['oceanLightBlue', 'gridVisible', 'hudSolidBg', 'showDonutLegends', 'autoFitColumns', 'showAntarcticaPeers']);
 const numeric = new Set(['shimmerStrength', 'pulseDepthIn', 'pulseDepthOut', 'pulseSpeedIn', 'pulseSpeedOut', 'asLineWidth', 'asLineFan', 'landHue', 'landBright', 'snowPoles', 'oceanHue', 'oceanBright', 'gridThickness', 'gridHue', 'gridBright', 'borderScale', 'borderHue', 'panelOpacity', 'maxPeerRows']);
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -14,6 +14,7 @@ function validate(key, value) {
     if (key === 'bpm.theme') { if (!['dark', 'light', 'oled', 'midnight'].includes(/** @type {string} */ (value))) throw invalid(); return value; }
     if (key === 'bpm.performancePreset') { if (!['full', 'reduced', 'static'].includes(/** @type {string} */ (value))) throw invalid(); return value; }
     if (key === 'bpm.displayDensity') { if (!['comfortable', 'compact'].includes(/** @type {string} */ (value))) throw invalid(); return value; }
+    if (key === 'bpm.distribution.direction') { if (!['all', 'inbound', 'outbound'].includes(/** @type {string} */ (value))) throw invalid(); return value; }
     if (!object(value)) throw invalid();
     /** @type {Record<string, unknown>} */ const parsed = {};
     for (const [field, item] of Object.entries(value)) {

@@ -7,13 +7,14 @@ function storage(initial = {}) {
     return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key), map };
 }
 test('browser display export is portable and excludes auth broadcasts/private data', () => {
-    const source = storage({ 'bpm.theme': 'oled', 'bpm.performancePreset': 'static', 'bpm.displayDensity': 'compact',
+    const source = storage({ 'bpm.theme': 'oled', 'bpm.performancePreset': 'static', 'bpm.displayDensity': 'compact', 'bpm.distribution.direction': 'inbound',
         'bpm.peerTable.display': JSON.stringify({ visibleColumns: ['id', 'addr'], userColumnWidths: { addr: 220 }, landHue: 120, panelOpacity: 40, gridVisible: true }),
         'bpm.system.display': JSON.stringify({ 'mo-row-netin': false }),
         'bpm.management-event': '{"type":"unlock"}', 'admin_token': 'secret', 'bpm.private.query': '198.51.100.8' });
     const exported = exportDisplayPreferences(source), destination = storage();
     assert.equal(exported.includes('secret'), false); assert.equal(exported.includes('198.51.100.8'), false); assert.equal(exported.includes('management-event'), false);
-    assert.equal(importDisplayPreferences(exported, destination).imported.length, 5);
+    assert.equal(importDisplayPreferences(exported, destination).imported.length, 6);
+    assert.equal(destination.getItem('bpm.distribution.direction'), 'inbound');
     assert.equal(destination.getItem('bpm.theme'), 'oled'); assert.equal(destination.getItem('bpm.performancePreset'), 'static');
     assert.deepEqual(JSON.parse(destination.getItem('bpm.peerTable.display')), JSON.parse(source.getItem('bpm.peerTable.display')));
 });
@@ -26,6 +27,7 @@ test('invalid imports make no partial changes or arbitrary storage writes', () =
         { 'bpm.theme': '<img onerror=alert(1)>' },
         { 'bpm.system.display': { 'secret-row': true } },
         { 'bpm.performancePreset': 'fast' },
+        { 'bpm.distribution.direction': 'private-query' },
     ]) {
         assert.throws(() => importDisplayPreferences(JSON.stringify({ format: 'bpm-display', version: 1, values }), destination));
         assert.equal(destination.getItem('bpm.theme'), 'dark'); assert.equal(destination.map.size, 1);

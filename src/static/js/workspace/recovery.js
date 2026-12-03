@@ -52,7 +52,7 @@ export function create({ management, document = globalThis.document }) {
                 if (file.size > MAX_DISPLAY_BACKUP_BYTES) throw new Error('Display preference file exceeds 64 KiB.');
                 const text = await file.text(); if (current !== generation || !allowed()) return;
                 const preview = inspectDisplayPreferences(text);
-                const labels = { 'bpm.theme': 'theme', 'bpm.displayDensity': 'density', 'bpm.peerTable.display': 'table and Advanced display', 'bpm.system.display': 'system display rows', 'bpm.performancePreset': 'performance preset' };
+                const labels = { 'bpm.theme': 'theme', 'bpm.displayDensity': 'density', 'bpm.peerTable.display': 'table and Advanced display', 'bpm.system.display': 'system display rows', 'bpm.performancePreset': 'performance preset', 'bpm.distribution.direction': 'distribution direction' };
                 pendingDisplay = preview.keys.length ? text : '';
                 displayMessage = preview.keys.length ? `Ready to import: ${preview.keys.map(key => /** @type {Record<string,string>} */ (labels)[key]).join(', ')}. Review, then Apply.` : 'This file contains no display changes.';
                 renderDisplay();
