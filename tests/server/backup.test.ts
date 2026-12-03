@@ -179,3 +179,32 @@ test('manifest file hashes protect the exact bytes rather than only parsed JSON 
     writeFileSync(join(source, 'settings.json'), JSON.stringify(DEFAULT_PREFERENCES, null, 2));
     await assert.rejects(writeBundle(source, path + 'changed', manifest), /changed/);
 });
+test('offline helper claims volume ownership and never deletes a name won by a concurrent operation', t => {
+    const dir = workspace(t), path = join(dir, 'private.bpmbackup'); writeFileSync(path, 'private bytes', { mode: 0o600 });
+    for (const raced of [false, true]) {
+        let ownership = ''; const calls: string[][] = [];
+        const execute = (args: string[]) => {
+            calls.push(args);
+            if (args[0] === 'compose' && args[1] === 'config') return JSON.stringify({ services: { bpm: { image: 'bpm:test', environment: {} } } });
+            if (args[0] === 'volume' && args[1] === 'create') { ownership = args[args.indexOf('--label') + 1].split('=')[1]; return 'new-volume'; }
+            if (args[0] === 'volume' && args[1] === 'inspect') return JSON.stringify({ 'io.bitcoin-peer-map.recovery': raced ? 'another-owner' : ownership });
+            if (args[0] === 'run') {
+                const mount = args.find(value => value.startsWith('type=bind,'))!;
+                const copied = mount.slice(mount.indexOf('src=') + 4, mount.indexOf(',dst='));
+                assert.equal(readFileSync(copied, 'utf8'), 'private bytes');
+                assert.equal(statSync(join(copied, '..')).mode & 0o777, 0o700);
+                assert.equal(statSync(path).mode & 0o777, 0o600, 'original private archive permissions are unchanged');
+                return '{"verified":true}';
+            }
+            return '';
+        };
+        if (raced) {
+            assert.throws(() => composeRecovery(['restore', path, 'new-volume'], execute), /another operation/);
+            assert.equal(calls.some(args => args[0] === 'run' || (args[0] === 'volume' && args[1] === 'rm')), false);
+        } else {
+            assert.match(composeRecovery(['verify', path], execute), /Backup verified/);
+            assert.equal(calls.filter(args => args[0] === 'run').length, 1);
+            assert.equal(calls.filter(args => args[0] === 'volume' && args[1] === 'rm').length, 1);
+        }
+    }
+});

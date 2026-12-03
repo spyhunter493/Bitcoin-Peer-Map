@@ -35,11 +35,20 @@ export function composeRecovery(args: string[], execute = (arguments_: string[])
     // directory; never weaken the original backup file's permissions.
     const privateDirectory = mkdtempSync(join(tmpdir(), 'bpm-offline-recovery-'));
     const readableArchive = join(privateDirectory, 'input.bpmbackup');
+    const ownershipKey = 'io.bitcoin-peer-map.recovery', ownership = randomUUID();
+    const ownsVolume = () => JSON.parse(execute(['volume', 'inspect', '--format', '{{json .Labels}}', name]))?.[ownershipKey] === ownership;
     let installed = false;
     let created = false;
     try {
         copyFileSync(archive, readableArchive, constants.COPYFILE_EXCL); chmodSync(readableArchive, 0o644);
-        execute(['volume', 'create', name]); created = true;
+        execute(['volume', 'create', '--label', `${ownershipKey}=${ownership}`, name]);
+        // Docker's create operation is idempotent, not exclusive. A different
+        // operator could have created the name after our list preflight; do not
+        // restore into it or delete it in failure cleanup.
+        if (!ownsVolume()) throw new Error('The selected volume was created by another operation. Choose another new name.');
+        created = true;
+        if (execute(['compose', 'ps', '--status', 'running', '--quiet', 'bpm']).trim() || execute(['ps', '--quiet', '--filter', `volume=${name}`]).trim())
+            throw new Error('A service started during recovery preparation. Stop it before trying again.');
         const output = execute(['run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
             '--mount', `type=bind,src=${readableArchive},dst=/backup.bpmbackup,readonly`, '--mount', `type=volume,src=${name},dst=/var/lib/bitcoin-peer-map`,
             '--entrypoint', 'node', service.image, 'src/server/backup/cli.ts', command, '--archive', '/backup.bpmbackup', '--target', '/var/lib/bitcoin-peer-map',
@@ -48,7 +57,7 @@ export function composeRecovery(args: string[], execute = (arguments_: string[])
         return output.trim() + (installed ? `\nRestored into ${name}; policy is Off. The previous volume remains unchanged.\nStart: BPM_DATA_VOLUME='${name}' docker compose up -d bpm\nRollback: docker compose stop bpm, then start with the previous BPM_DATA_VOLUME value.\n` : '\nBackup verified.\n');
     } finally {
         rmSync(privateDirectory, { recursive: true, force: true });
-        if (created && !installed) execute(['volume', 'rm', name]);
+        if (created && !installed && ownsVolume()) execute(['volume', 'rm', name]);
     }
 }
 
