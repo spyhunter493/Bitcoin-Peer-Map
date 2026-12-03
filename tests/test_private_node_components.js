@@ -11,12 +11,15 @@ export default async function assertPrivateNodeComponents(browser, baseUrl) {
         await page.goto(baseUrl);
         const initial = await page.evaluate(async peers => {
             const revision = document.body.dataset.assetRevision;
-            const [state, privateModule, nodeModule, modal] = await Promise.all([
+            const [state, privateModule, nodeModule, modal, workspaceModule] = await Promise.all([
                 import(`/static/v/${revision}/js/core/dashboard-state.js`),
                 import(`/static/v/${revision}/js/peers/private-network.js`),
                 import(`/static/v/${revision}/js/node/dashboard.js`),
                 import(`/static/v/${revision}/js/core/modal.js`),
+                import(`/static/v/${revision}/js/workspace/controller.js`),
             ]);
+            const workspace = workspaceModule.create({ management: { getState: () => ({ authenticated: false, available: true, revision: 0, signal: new AbortController().signal }), subscribe: () => () => {} }, document });
+            workspace.setViewing(true);
             const dashboard = state.create();
             dashboard.replace(peers);
             const actions = [];
@@ -34,7 +37,7 @@ export default async function assertPrivateNodeComponents(browser, baseUrl) {
             node.init();
             privateNetwork.renderPnMiniDonut();
             await node.fetchInfo();
-            window.componentLifecycle = { dashboard, actions, privateNetwork, node, modal };
+            window.componentLifecycle = { dashboard, actions, privateNetwork, node, modal, workspace };
             return { singletonPeers: state.dashboard.peers.length, peers: dashboard.peers.length };
         }, peers);
         assert.equal(initial.singletonPeers, 0);
@@ -42,7 +45,7 @@ export default async function assertPrivateNodeComponents(browser, baseUrl) {
         await page.locator('.fd-net-chip[data-net="onion"]').click();
         assert.equal(await page.evaluate(() => window.componentLifecycle.actions.filter(action => action.type === 'network').length), 1);
         await page.locator('#mo-row-peers').click();
-        await page.getByRole('dialog', { name: 'Node Metrics' }).waitFor();
+        await page.locator('#system-info-modal.workspace-surface').waitFor({ state: 'visible' });
         await page.locator('.si-dash-toggle').first().focus();
         await page.evaluate(() => window.componentLifecycle.node.fetchInfo());
         assert.equal(await page.locator('.si-dash-toggle').first().evaluate(element => element === document.activeElement), true);
@@ -86,9 +89,9 @@ export default async function assertPrivateNodeComponents(browser, baseUrl) {
         await page.locator('.fd-net-chip[data-net="onion"]').click();
         assert.equal(await page.evaluate(() => window.componentLifecycle.actions.filter(action => action.type === 'network').length), 1);
         await page.locator('#mo-row-peers').click();
-        await page.getByRole('dialog', { name: 'Node Metrics' }).waitFor();
+        await page.locator('#system-info-modal.workspace-surface').waitFor({ state: 'visible' });
         await page.evaluate(() => window.componentLifecycle.node.dispose());
-        assert.equal(await page.locator('#system-info-modal').count(), 0, 'dispose closes owned dialogs');
+        assert.equal(await page.locator('#system-info-modal').count(), 0, 'dispose closes owned workspace surfaces');
 
         // Two documents have independent modal stacks and use their own focus realm.
         const frames = await page.evaluate(() => {

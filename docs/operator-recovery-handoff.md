@@ -2,6 +2,16 @@
 
 Branch: `codex/operator-workspace-recovery`. Read the approved implementation plan and workspace progress first. This file records actual status; uncompleted work below is not validation.
 
+## December4 resume checkpoint
+
+- Recovery foundation, UI and initial tests committed as `3733acc` (16 explicitly owned files). No push, deployment or soak.
+- Root now owns live runtime/HTTP integration and its tests. Reported two integration-test harness issues (429vs401 expectation; asserting admission during preflight before quiesce) are being fixed by root, not counted as source defects here.
+- Additional assignment: adapt only Node tools cases in six existing browser files: `test_node_services.js`, `test_node_metrics.js`, `test_geoip_settings.js`, `test_outbound_settings.js`, `test_private_node_components.js`, `test_shared_dialogs.js`.
+- First five files have uncommitted workspace navigation/surface changes. Shared-dialog Node metrics cases still need replacement; authentication/confirmation/nested-modal assertions must remain intact. No focused six-file browser run has occurred yet, so these adaptations are unvalidated.
+- Browser ownership: coordinate serial runs with frontend agent; the earlier isolated RecoveryUI Chromium/Firefox runs passed and closed.
+- Offline helper review found a create race: Docker volume create can return an already-existing volume after list preflight. Add a unique recovery ownership label and inspect it before treating a volume as owned or deleting it; add mocked success/race tests. No real volume deletion occurred.
+- Next commit scope is the six explicitly named test files plus this handoff; helper fix/tests are a separate owned commit. Preserve unrelated agent changes and never stage with add-A.
+
 ## Ownership and current implementation
 
 Recovery agent owns new `src/server/backup/*`, `src/server/persistence-gate.ts`, recovery CLI/helper, new backup tests, browser display export/import utility, `src/static/js/workspace/recovery.js`, and this handoff. Existing runtime/app/policy/monitoring integration belongs to backend/root; coordinate before editing existing stores.

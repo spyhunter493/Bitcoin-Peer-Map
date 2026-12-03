@@ -18,7 +18,7 @@ export default async function assertNodeServices(browser, baseUrl) {
         assert.deepEqual(await section.locator('.modal-label').allTextContents(), ['Full chain history', 'Segregated Witness', 'Limited chain history', 'BIP324 v2 transport']);
 
         await page.setViewportSize({ width: 390, height: 844 });
-        assert.equal(await section.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'services must fit a narrow popup');
+        assert.equal(await section.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'services must fit a narrow workspace');
         await page.setViewportSize({ width: 1638, height: 900 });
 
         const unknown = '<img src=x onerror="throw Error(\'unescaped service\')">';
@@ -91,7 +91,9 @@ export default async function assertNodeServices(browser, baseUrl) {
 
     async function openNodeInfo(label = 'Synced') {
         await page.waitForFunction(expected => document.getElementById('mo-status')?.textContent === expected, label);
-        await page.locator('#btn-node-info-peer').click();
+        await page.locator('#workspace-nav [data-workspace="tools"]').click();
+        await page.locator('[data-node-tool="info"]').click();
+        await page.locator('#node-info-modal.workspace-surface').waitFor({ state: 'visible' });
         await page.locator('#ni-services-section').waitFor();
     }
 }
