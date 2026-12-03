@@ -1,10 +1,12 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyBackup, restoreBackup } from './restore.ts';
+import { createHash } from 'node:crypto';
+import { loadSettings } from '../settings.ts';
 
 export async function recoveryMain(args: string[]) {
     const [command, ...rest] = args;
-    if (!['verify', 'restore'].includes(command ?? '')) throw new Error('Usage: node src/server/backup/cli.ts verify|restore --archive FILE --target EMPTY_DIRECTORY [--scope SHA256 --network CHAIN --service-stopped]');
+    if (!['verify', 'restore', 'restore-configured'].includes(command ?? '')) throw new Error('Usage: node src/server/backup/cli.ts verify|restore|restore-configured --archive FILE --target EMPTY_DIRECTORY [--scope SHA256 --network CHAIN --service-stopped]');
     const options = new Map<string, string>();
     for (let i = 0; i < rest.length; i++) {
         const key = rest[i];
@@ -19,7 +21,14 @@ export async function recoveryMain(args: string[]) {
         const manifest = await verifyBackup(resolve(archive), resolve(target), signal);
         return { verified: true, files: manifest.files.length, created_at: manifest.created_at, scope: manifest.scope, network: manifest.network };
     }
-    const scope = options.get('--scope'), network = options.get('--network');
+    let scope = options.get('--scope'), network = options.get('--network');
+    if (command === 'restore-configured') {
+        if (scope || network) throw new Error('Configured restore derives its node/network scope from Compose settings.');
+        const settings = loadSettings();
+        if (settings.data_dir !== resolve(target)) throw new Error('Configured restore target must match BPM_DATA_DIR. Use the explicit-scope CLI for a custom data mount.');
+        network = settings.bitcoin_network;
+        scope = createHash('sha256').update(JSON.stringify([settings.rpc_url, network])).digest('hex');
+    }
     if (!scope || !/^[a-f0-9]{64}$/.test(scope) || !network || !/^[a-z0-9_-]{1,32}$/.test(network) || options.get('--service-stopped') !== 'true')
         throw new Error('Restore requires --scope SHA256, --network CHAIN and --service-stopped. Use scripts/recovery.sh to verify the stopped service and a new volume.');
     const manifest = await restoreBackup(resolve(archive), resolve(target), scope, network, signal);

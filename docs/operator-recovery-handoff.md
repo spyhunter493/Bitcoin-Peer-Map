@@ -20,6 +20,16 @@ Follow-up evidence:
 - Helper ownership race fix implemented with unique volume label, inspect-before-claim/cleanup, and a second stopped/running-volume check before launching recovery. New mocked success/race test passed; focused recovery tests now15/15 on Node26.13.
 - Browser sessions closed after focused tests; frontend was notified it may use the browser window. No full browser run or container restore has been claimed.
 
+Latest completion checkpoint:
+
+- Root's workspace CSS pause fix landed; SharedDialogs then passed Chromium in9.9s, including its unchanged nested/confirmation modal checks. All six assigned Node tools cases have now passed focused Chromium. Node Services readiness also waits for actual node-detail rows; the source fix is in `08d8d0e`.
+- Helper ownership race fix committed `3826a62`; Node tools adaptation `442d127`; Node info refresh `08d8d0e`.
+- `scripts/recovery.sh` now needs no host Node: POSIX shell plus Docker/Compose runs image `cli.ts verify` or `restore-configured`. Configured restore derives node scope from existing validated Compose environment/secrets inside the image without RPC. The optional Node compose-helper remains available for advanced/test use.
+- User commands remain `scripts/recovery.sh verify ARCHIVE` and `scripts/recovery.sh restore ARCHIVE NEW_VOLUME`. Standard Compose target is `/var/lib/bitcoin-peer-map`; custom data mounts should use the explicit-scope image CLI. Persist the selected `BPM_DATA_VOLUME` in deployment settings before later Compose updates.
+- Added directional display preference `bpm.distribution.direction` (all/inbound/outbound), including preview labels and strict round-trip/rejection coverage.
+- Focused recovery/CLI/browser-pref/Docker-only shell helper tests now17/17 pass on Node26.13; server and frontend typechecks pass. Shell tests use a mocked Docker executable and invalid host Node path, and exercise successful verify/restore plus volume-name race protection.
+- `tests/test_container.js` extended with real API backup/download, packaged image verification/restore, wrong-scope/nonempty-target rejection, policyOff/budget state/0600/uid10001 checks, retained settings/history/notes/views/wallet/alert rules and complete source-volume fingerprint preservation. Only syntax checked so far: root is building the updated production image before its real container run. Do not claim that round trip passed yet.
+
 ## Ownership and current implementation
 
 Recovery agent owns new `src/server/backup/*`, `src/server/persistence-gate.ts`, recovery CLI/helper, new backup tests, browser display export/import utility, `src/static/js/workspace/recovery.js`, and this handoff. Existing runtime/app/policy/monitoring integration belongs to backend/root; coordinate before editing existing stores.

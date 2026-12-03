@@ -15,6 +15,7 @@ import { MAGIC, FILE_IDS, describeFile, writeBundle, readBundle, parseManifest, 
 import { verifyBackup, restoreBackup } from '../../src/server/backup/restore.ts';
 import { composeRecovery } from '../../src/server/backup/compose-helper.ts';
 import { GEO_SCHEMA, GEO_PROVENANCE_SCHEMA } from '../../src/server/services/geoip-schema.ts';
+import { spawnSync } from 'node:child_process';
 
 const scope = 'a'.repeat(64);
 function workspace(t: { after: (fn: () => void) => void }) {
@@ -207,4 +208,15 @@ test('offline helper claims volume ownership and never deletes a name won by a c
             assert.equal(calls.filter(args => args[0] === 'volume' && args[1] === 'rm').length, 1);
         }
     }
+});
+test('image CLI configured restore derives scope from deployment settings without RPC or host tooling', async t => {
+    const dir = workspace(t), source = join(dir, 'source'), target = join(dir, 'target'); mkdirSync(source); mkdirSync(target); settings(source);
+    const initial = join(dir, 'initial.bpmbackup'), manifest = await bundle(source, initial);
+    manifest.scope = createHash('sha256').update(JSON.stringify(['http://rpc-fixture:8332', 'main'])).digest('hex');
+    const archive = join(dir, 'configured.bpmbackup'); await writeBundle(source, archive, manifest);
+    const result = spawnSync(process.execPath, ['src/server/backup/cli.ts', 'restore-configured', '--archive', archive, '--target', target, '--service-stopped'], {
+        cwd: new URL('../../', import.meta.url), encoding: 'utf8', env: { BITCOIN_RPC_HOST: 'rpc-fixture', BITCOIN_RPC_USER: 'test', BITCOIN_RPC_PASSWORD: 'test', BPM_DATA_DIR: target, BPM_VIEW_MODE: 'public' }
+    });
+    assert.equal(result.status, 0, result.stderr); assert.equal(JSON.parse(result.stdout).restored, true);
+    assert.deepEqual(JSON.parse(readFileSync(join(target, 'settings.json'), 'utf8')), DEFAULT_PREFERENCES);
 });
