@@ -21,9 +21,10 @@ export function mount(host, { signal }) {
         const query = new URLSearchParams({ from: String(range.from), to: String(range.to), limit: '50' }); if (cursor) query.set('cursor', cursor);
         host.setAttribute('aria-busy','true');
         try {
-            const [report, page] = await Promise.all([
+            const [report, page, legacy] = await Promise.all([
                 /** @type {Promise<import('../../../server/monitoring/types').PolicyOutcomeReport>} */(getAdminJson(`/api/history/policy-outcomes?from=${range.from}&to=${range.to}`, { signal: active },15000)),
                 /** @type {Promise<import('../../../server/monitoring/types').HistoryAttemptsPage>} */(getAdminJson(`/api/history/policy-attempts?${query}`, { signal: active },15000)),
+                /** @type {Promise<import('../../../server/monitoring/types').HistorySummary>} */(getAdminJson(`/api/history/summary?from=${range.from}&to=${range.to}`, {signal:active},15000)),
             ]);
             if (active.aborted || generation !== current) return;
             /** @type {Record<string,string>} */
@@ -32,6 +33,7 @@ export function mount(host, { signal }) {
             const cohortLabels = { targets: 'Distinct targets', departed: 'Departure observed', returned: 'Same-address return observed', none_yet: 'No return observed yet', ambiguous: 'Ambiguous', censored: 'Follow-up interrupted' };
             const summary = element('policy-results-summary');
             if (summary) summary.innerHTML = `<p>Request interval: ${escape(date(report.from))} — ${escape(date(report.to))}. Linkage began ${escape(date(report.linkage_started_at))}.</p>` + coverage(report.coverage) +
+                `<h3>Retained outcome events</h3><div class="monitoring-summary"><span>RPC accepted: <strong>${legacy.accepted_requests}</strong></span><span>Observed departures: <strong>${legacy.observed_departures}</strong></span><span>Same-address returns: <strong>${legacy.same_host_returns}</strong></span></div><p class="monitoring-note">These retained event totals include legacy unlinked records. They are separate from distinct linked targets and follow-up denominators below.</p>` +
                 '<h3>Request lifecycle</h3><div class="monitoring-summary">' + Object.entries(report.requests).map(([key,value])=>`<span>${escape(labels[key] || key)}: <strong>${escape(value)}</strong></span>`).join('') + '</div>' +
                 '<h3>Distinct target follow-up</h3><div class="monitoring-summary">' + Object.entries(report.cohorts).map(([key,value])=>`<span>${escape(cohortLabels[key] || key)}: <strong>${escape(value)}</strong></span>`).join('') + '</div>' +
                 `<h3>Observed return bands</h3><p>Under 5 minutes: ${report.return_bands.under_5m} · 5–30 minutes: ${report.return_bands.from_5m_to_30m} · 30–60 minutes: ${report.return_bands.from_30m_to_1h} · Over 1 hour: ${report.return_bands.over_1h}</p>` +

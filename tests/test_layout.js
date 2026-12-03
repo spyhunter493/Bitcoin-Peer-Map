@@ -23,6 +23,7 @@ import assertOutboundSettings from './test_outbound_settings.js';
 import assertPeerPolicy from './test_peer_policy.js';
 import assertMonitoring from './test_monitoring.js';
 import assertOperatorWorkspace from './test_operator_workspace.js';
+import assertOperatorInspector from './test_operator_inspector.js';
 import assertRecovery from './test_recovery.js';
 import assertSavedViews from './test_saved_views.js';
 import assertPerformancePresets from './test_performance_presets.js';
@@ -222,8 +223,19 @@ async function assertTablePreferencesRestored(page) {
 
 async function assertFetchedModalRequestIsolation(
     page,
-    { routePattern, buttonId, closeId, bodyId, responseFor }
+    { routePattern, buttonId, bodyId, responseFor }
 ) {
+    const tool = { 'btn-recent-blocks': 'blocks', 'btn-chain-tips': 'tips' }[buttonId];
+    assert.ok(tool, 'the fetched long panel has a visible Node tools tab');
+    const open = async () => {
+        await page.locator('#workspace-nav button[data-workspace="tools"]').click();
+        await page.locator(`button[data-node-tool="${tool}"]`).click();
+    };
+    const close = async () => {
+        await page.keyboard.press('Escape');
+        await page.locator(`#${bodyId}`).waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+    };
     let requestNumber = 0;
     let firstRequestStarted;
     let secondRequestStarted;
@@ -242,13 +254,13 @@ async function assertFetchedModalRequestIsolation(
         await route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify(responseFor(current)),
-        });
+        }).catch(() => {}); // The deliberately closed first request is aborted.
     });
 
-    await page.click(`#${buttonId}`);
+    await open();
     await firstStarted;
-    await page.click(`#${closeId}`);
-    await page.click(`#${buttonId}`);
+    await close();
+    await open();
     await secondStarted;
     await page.waitForFunction(selector => (
         document.querySelector(selector)?.textContent === '2'
@@ -258,7 +270,7 @@ async function assertFetchedModalRequestIsolation(
     const finalTip = await page.locator(`#${bodyId} .modal-summary-val`).first().textContent();
     assert.strictEqual(finalTip, '2', `an older response replaced ${bodyId}`);
     assert.strictEqual(requestNumber, 2);
-    await page.click(`#${closeId}`);
+    await close();
     await page.unroute(routePattern);
 }
 
@@ -962,6 +974,7 @@ const suites = [
     ['inbound policy controls', assertPeerPolicy],
     ['administrator monitoring and history', assertMonitoring],
     ['operator full-page workspace and investigation', assertOperatorWorkspace],
+    ['operator inspector identity and private lifecycle', assertOperatorInspector],
     ['backup and browser display recovery controls', assertRecovery],
     ['shared saved views and policy annotations', assertSavedViews],
     ['performance presets and static rendering', assertPerformancePresets],

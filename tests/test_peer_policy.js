@@ -279,7 +279,8 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         if (process.env.BPM_PEER_POLICY_ARTIFACT_DIR) await page.screenshot({ path: join(process.env.BPM_PEER_POLICY_ARTIFACT_DIR, 'inbound-policy-narrow.png') });
         await page.keyboard.press('Escape');
         await page.locator('#peer-policy-modal').waitFor({ state: 'detached' });
-        assert.equal(await page.locator('#workspace-dashboard-heading').evaluate(element => document.activeElement === element), true);
+        await page.waitForFunction(()=>document.activeElement?.id==='workspace-dashboard-heading'||(document.activeElement?.tagName==='BUTTON'&&document.activeElement?.getAttribute('data-workspace')==='policy'));
+        assert.equal(await page.locator('#operator-workspace').evaluate(element=>!element.contains(document.activeElement)),true,'closing returns focus to the visible origin or safe dashboard heading');
 
         // Ordinary shared modals retain their default backdrop behavior.
         await page.locator('#btn-bans').click();

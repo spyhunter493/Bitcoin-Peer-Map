@@ -19,7 +19,7 @@ export class FixtureMonitoring implements MonitoringApi {
     private rules: AlertSettings = { revision: 0, rules: { peer_data: true, low_outbound: true, policy_failure: true, recording_failure: true } };
     private began = Date.now() / 1000 - 86400;
     private incidents: AlertIncident[] = [{ id: 'fixture-alert', rule: 'peer_data', state: 'active', raised_at: this.began, resolved_at: null, acknowledged_at: null, message: 'Fixture outage <img src=x onerror="window.monitoringInjection=true">' }];
-    private events: HistoryEvent[] = Array.from({ length: 151 }, (_, index) => ({ id: `fixture-${index}`, time: Date.now() / 1000 - index * 60,
+    private events: HistoryEvent[] = Array.from({ length: 151 }, (_, index) => ({ id: `fixture-${index}`, time: Date.now() / 1000 - (index + 1) * 60,
         source: index % 3 === 0 ? 'policy' : index % 3 === 1 ? 'manual' : 'peer', kind: index % 3 === 0 ? 'succeeded' : 'arrival',
         address: '198.51.100.' + (index % 200 + 1), peer_id: index, connection_id: `fixture-connection-${index%20+1}`, action_id: index%3===0 ? `fixture-action-${index}` : null, host: '198.51.100.' + (index % 200 + 1), linkage: 'exact_connection',
         reason: index ? 'Fixture observation; departure cause is unknown.' : '<img src=x onerror="window.monitoringInjection=true">' }));

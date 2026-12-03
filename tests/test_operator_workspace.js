@@ -5,6 +5,9 @@ import { FIXTURE_ADMIN_TOKEN } from './layout_server.ts';
 export default async function assertOperatorWorkspace(browser, baseUrl) {
     const context = await browser.newContext({ viewport:{width:1440,height:1000} });
     await context.addInitScript(()=>localStorage.setItem('bpm.antarcticaDisclaimerSeen','true'));
+    let recording=false, recordingRevision=0;
+    await context.route('**/api/history/settings',async route=>{if(route.request().method()==='POST'){const body=route.request().postDataJSON();assert.equal(body.expected_revision,recordingRevision);recording=body.enabled;recordingRevision++;}await route.fulfill({json:{revision:recordingRevision,enabled:recording,retention_days:30}});});
+    await context.route('**/api/history/inspection',route=>route.fulfill({json:{connection:null,recording,observed_at:Date.now()/1000,linkage:'unavailable'}}));
     const page=await context.newPage();
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     const historyQueries=[];
@@ -12,6 +15,11 @@ export default async function assertOperatorWorkspace(browser, baseUrl) {
     try {
         await page.goto(baseUrl,{waitUntil:'domcontentloaded'});
         await page.locator('#peer-tbody tr[data-id]').first().waitFor();
+        const essential=['id','network','direction','addr','subver','conntime_fmt','country','isp','ping_ms','tx_bps','rx_bps'];
+        const columns=()=>page.locator('#peer-thead th[data-sort]').evaluateAll(headers=>headers.map(header=>header.dataset.sort));
+        assert.deepEqual(await columns(),essential,'new browsers start with Essential columns');
+        await page.locator('#btn-table-settings').click();await page.locator('#tsp-all-columns').click();assert.ok((await columns()).length>essential.length);
+        await page.locator('#tsp-essential').click();assert.deepEqual(await columns(),essential);await page.keyboard.press('Escape');
         await page.evaluate(()=>{window.operatorTable=document.getElementById('peer-panel');});
         await page.locator('#peer-search').fill('outbound');
         const count=await page.locator('#peer-match-count').textContent();
@@ -83,4 +91,13 @@ export default async function assertOperatorWorkspace(browser, baseUrl) {
         assert.equal(await page.locator('button[data-workspace="monitoring"]').isVisible(),false);
         assert.deepEqual(errors,[]);
     } finally {await context.close();}
+    const customized=await browser.newContext({viewport:{width:1440,height:1000}});
+    try{
+        await customized.addInitScript(()=>{localStorage.setItem('bpm.antarcticaDisclaimerSeen','true');localStorage.setItem('bpm.peerTable.display',JSON.stringify({visibleColumns:['id','addr','lat'],autoFitColumns:false,userColumnWidths:{id:72,addr:212,lat:77},panelOpacity:40,maxPeerRows:12,showAntarcticaPeers:false}));});
+        const page=await customized.newPage();await page.goto(baseUrl,{waitUntil:'domcontentloaded'});await page.locator('#peer-tbody tr[data-id]').first().waitFor();
+        assert.deepEqual(await page.locator('#peer-thead th[data-sort]').evaluateAll(headers=>headers.map(header=>header.dataset.sort)),['id','addr','lat'],'upgrades retain customized columns');
+        await page.locator('#btn-table-settings').click();await page.locator('#tsp-essential').click();
+        const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('bpm.peerTable.display')));
+        assert.equal(saved.userColumnWidths.addr,212,'explicit Essential selection preserves stored custom widths');assert.equal(saved.panelOpacity,40);assert.equal(saved.maxPeerRows,12);assert.equal(saved.showAntarcticaPeers,false);
+    }finally{await customized.close();}
 }

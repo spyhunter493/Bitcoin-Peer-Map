@@ -52,3 +52,5 @@ body[data-density="compact"] .peer-table td { padding-top: 4px; padding-bottom: 
 .operator-workspace input, .operator-workspace textarea { color: var(--text-primary); background: var(--bg-deep); border:1px solid var(--accent-dim); border-radius: var(--radius); padding: 8px; max-width:100%; box-sizing:border-box; }
 #inspector-notes { display: grid; gap: 14px; max-width: 680px; margin-top:16px; }
 #inspector-notes label { display: grid; gap: 6px; }
+
+.tsp-column-presets { display:flex;flex-wrap:wrap;gap:8px;margin:7px 0 12px; }

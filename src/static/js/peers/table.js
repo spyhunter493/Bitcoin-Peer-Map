@@ -775,7 +775,7 @@ function create(options) {
         html += `<div class="tsp-slider-row"><input type="range" class="tsp-slider" id="tsp-rows" min="3" max="40" value="${maxPeerRows}"><span class="tsp-slider-val" id="tsp-rows-val">${maxPeerRows}</span></div>`;
 
         // ── Column toggles ──
-        html += '<div class="tsp-section">Columns</div>';
+        html += '<div class="tsp-section">Columns</div><div class="tsp-column-presets" role="group" aria-label="Column presets"><button type="button" class="tsp-defaults-btn" id="tsp-essential">Essential columns</button><button type="button" class="tsp-defaults-btn" id="tsp-all-columns">All columns</button></div>';
         html += '<div class="tsp-col-grid">';
         for (const col of COLUMNS) {
             const checked = visibleColumns.includes(col.key) ? 'checked' : '';
@@ -831,6 +831,14 @@ function create(options) {
             });
         }
 
+        // Explicit presets affect columns only; stored widths and other preferences remain intact.
+        for (const [id, keys] of /** @type {[string,string[]][]} */([['tsp-essential', DEFAULT_VISIBLE_COLUMNS], ['tsp-all-columns', COLUMNS.map(column => column.key)]])) {
+            query(`#${id}`, popup)?.addEventListener('click', () => {
+                visibleColumns = [...keys];
+                for (const checkbox of /** @type {HTMLInputElement[]} */(queryAll('input[data-col]', popup))) checkbox.checked=visibleColumns.includes(checkbox.dataset.col || '');
+                renderColgroup(); renderPeerTableHead(); renderPeerTable(); saveTableDisplaySettings();
+            });
+        }
         // Bind column toggles
         /** @type {HTMLInputElement[]} */ (queryAll('input[data-col]', popup)).forEach((cb) => {
             cb.addEventListener('change', () => {

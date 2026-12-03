@@ -40,7 +40,7 @@ export function mount(host, input, options) {
     const actions = document.createElement('div'); actions.className='monitoring-pagination';
     const related = document.createElement('button'); related.type='button'; related.className='dialog-btn'; related.textContent='View related events';
     const reset = document.createElement('button'); reset.type='button'; reset.className='dialog-btn'; reset.textContent='Reset selection'; actions.append(related,reset); host.appendChild(actions);
-    const markerNote = document.createElement('p'); markerNote.className='monitoring-note'; markerNote.textContent='Markers: policy activity, alert intervals, and observation gaps. Nearby events do not prove a causal link.'; if (options.markers?.length) host.appendChild(markerNote);
+    const markerNote = document.createElement('p'); markerNote.className='monitoring-note'; markerNote.textContent='Markers: policy activity, alert activity, and observation gaps. Nearby events do not prove a causal link.'; if (options.markers?.length) host.appendChild(markerNote);
     /** @param {number|null} value */
     const format = value => value === null || !Number.isFinite(value) ? 'Unavailable' : options.traffic ? `${fmtBytes(value)}/s` : value.toLocaleString(undefined,{maximumFractionDigits:2});
     function render() {

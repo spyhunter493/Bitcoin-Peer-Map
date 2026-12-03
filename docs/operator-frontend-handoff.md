@@ -23,9 +23,9 @@ Owner: frontend agent; branch codex/operator-workspace-recovery. Read approved p
 
 ## Immediate pending work
 
-1. Run/fix focused old policy/monitoring/savedviews/persistentauth adaptations serially after recovery agent NodeTools browser window. Their edits are staged in this checkpoint but have not yet passed.
-2. Add identity reuse, late-private-response, notes-draft and richer Back/Forward browser cases.
-3. Run Firefox/WebKit focused workspace suite, then broader normal checks as coordinated by root.
+1. Run/fix focused old policy/monitoring/savedviews/persistentauth adaptations serially after recovery agent NodeTools browser window. All four now PASSED in one serial Chromium harness with fresh app per suite: policy30.5s, monitoring4.9s, saved views7.9s, persistent auth32.2s.
+2. New inspector identity/draft/private-lifecycle suite PASSED Chromium (2 tests,0failures;4.35s) before latest same-address scope extension. Updated exact/address legacy scope, another historical connection and Back cases now PASS in full operator pair: Chromium3tests0failures12.9s. Essential preset/custom-width preservation is covered too.
+3. Uncommitted source complete: explicit Essential/All column presets preserving widths; per-section scroll; node tab keyboard; original-focus restore on Escape; exact-vs-same-address Timeline with <=20 retained connections; revision-bound unsaved notes in in-memory route context; services labels in Overview; retained-event totals in Results; operational row/size/oldest headroom details. Frontend tsc passed before latest small scope test edits. Run new workspace+inspector cases, checkpoint, then full layout/security migration (some top-level inline helpers still assume old dialogs/popups).
 4. No push/merge/release/production. Never git add -A.
 
 ## Ownership / interfaces
@@ -35,3 +35,9 @@ Owner: frontend agent; branch codex/operator-workspace-recovery. Read approved p
 - Recovery agent owns workspace/recovery.js + browser-backup utility + six NodeTool browser test adaptations; source module is present and his Chromium/Firefox recovery tests passed.
 - Root owns server backup HTTP wiring/tests, performance_presets browser test and benchmark.
 - Frontend owns static app/workspace/inspector/monitoring/policy/detail/table, relevant CSS/template, test_operator_workspace/test_monitoring/test_peer_policy/test_saved_views/test_persistent_auth, tests/fixtures/monitoring.ts and layout/security registration.
+
+## Follow-up checkpoint validation
+
+- Four legacy feature suites passed serial Chromium: Policy, Monitoring, Saved views, Persistent authentication.
+- Both operator suites passed Chromium after final context/scope/preset fixes (3 tests, 0 failures; /tmp/bpm-operator-cases.log).
+- Remaining broad migration: old floating-peer-popup expectations in six peer helpers (frontend) and four map/performance helpers (root/delegate requested); inline Chain Tips/Dashboard interactions remain frontend. Recovery agent completed shared security GeoIP and fetched-request isolation helper edits.

@@ -29,7 +29,9 @@ export function create({ management, document = globalThis.document, onChange = 
     const onPop = event => {
         const value = event.state?.bpmWorkspace;
         const remembered = typeof value?.key === 'string' ? entries.get(value.key) : null;
-        const target = sections.includes(value?.section) ? value.section : 'dashboard';
+        let target = sections.includes(value?.section) ? value.section : 'dashboard';
+        if(target==='inspector'&&!remembered?.context)target='peers';
+        if(!management.getState().authenticated&&['policy','monitoring'].includes(target))target='dashboard';
         select(/** @type {Section} */(target), { tab: remembered?.tab || '', history: false, focus: false, context: remembered?.context, restoreKey: value?.key });
         if (remembered) {
             clock.requestAnimationFrame(() => {
@@ -41,15 +43,16 @@ export function create({ management, document = globalThis.document, onChange = 
         }
     };
     const heading = () => /** @type {HTMLElement|null} */(document.querySelector(`#workspace-${section}-heading`));
-    const currentHost = () => section === 'dashboard' || section === 'peers' ? document.querySelector('.peer-table-wrap') : document.getElementById(`workspace-${section}`);
-    function remember() { entries.set(key, { section, tab, focus: document.activeElement, scroll: currentHost()?.scrollTop || 0, context }); if (entries.size > 50) { const oldest = entries.keys().next().value; if (oldest) entries.delete(oldest); } }
+    const sectionScroll = new Map();
+    const currentHost = () => section === 'dashboard' || section === 'peers' ? document.querySelector('.peer-table-wrap') : main;
+    function remember() { sectionScroll.set(section,currentHost()?.scrollTop || 0); entries.set(key, { section, tab, focus: document.activeElement, scroll: currentHost()?.scrollTop || 0, context }); if (entries.size > 50) { const oldest = entries.keys().next().value; if (oldest) entries.delete(oldest); } }
     /** @param {Section} next @param {{tab?:string;history?:boolean;focus?:boolean;launch?:boolean;context?:unknown;restoreKey?:string}} [options] */
     function select(next, options = {}) {
         if (disposed || !viewing || !sections.includes(next) || changing) return;
         const state = management.getState();
         if (next === 'monitoring' && !state.authenticated) return;
         remember();
-        const changed = section !== next || (next === 'tools' && options.tab && tab !== options.tab);
+        const changed = section !== next || (next === 'tools' && options.tab && tab !== options.tab) || (Object.hasOwn(options,'context') && options.context!==context);
         section = next;
         if (options.restoreKey) key = options.restoreKey;
         if (Object.hasOwn(options, 'context')) context = options.context; else if (changed) context = null;
@@ -70,11 +73,13 @@ export function create({ management, document = globalThis.document, onChange = 
         if (expand) expand.textContent = section === 'peers' ? 'Back to Dashboard' : 'Expand peer list';
         if (section !== 'tools' || tab !== 'recovery') onRecovery(null);
         if (section === 'tools') {
-            for (const control of document.querySelectorAll('[data-node-tool]')) control.setAttribute('aria-selected', String(control.getAttribute('data-node-tool') === tab));
+            for (const control of document.querySelectorAll('[data-node-tool]')) { const selected=control.getAttribute('data-node-tool')===tab; control.setAttribute('aria-selected',String(selected));control.setAttribute('tabindex',selected?'0':'-1');if(!control.id)control.id=`workspace-tool-tab-${control.getAttribute('data-node-tool')}`;control.setAttribute('aria-controls','workspace-tools-host'); }
+            const toolsHost=document.getElementById('workspace-tools-host');toolsHost?.setAttribute('role','tabpanel');toolsHost?.setAttribute('aria-labelledby',`workspace-tool-tab-${tab}`);
             for (const surface of surfaces.values()) if (surface.overlay.dataset.workspaceTool && surface.overlay.dataset.workspaceTool !== tab) surface.overlay.hidden = true;
             const recovery = document.getElementById('workspace-backup-host');
             if (recovery) { recovery.hidden = tab !== 'recovery'; if (tab === 'recovery') onRecovery(recovery); }
         }
+        const scrollHost=currentHost();if(scrollHost)scrollHost.scrollTop=sectionScroll.get(section)||0;
         onChange(section);
         document.dispatchEvent(new CustomEvent('bpm:workspace-change', { detail: { section, tab, context } }));
         clock.dispatchEvent(new Event('resize'));
@@ -98,6 +103,7 @@ export function create({ management, document = globalThis.document, onChange = 
         if (surfaces.has(options.id)) surfaces.get(options.id)?.close(false);
         const targetTab = tools[options.id] || '';
         select(next, { tab: targetTab, launch: false });
+        const returnFocus=document.activeElement;
         const parent = document.getElementById(`workspace-${next}-host`);
         if (!parent) return null;
         const overlay = document.createElement('div');
@@ -109,7 +115,7 @@ export function create({ management, document = globalThis.document, onChange = 
         const controller = new AbortController(); let closed = false;
         /** @type {import('../types').ModalController} */
         const value = { overlay, body, signal: controller.signal, isOpen: () => !closed && overlay.isConnected,
-            close(restore = true) { if (closed) return; closed = true; controller.abort(); overlay.remove(); surfaces.delete(options.id); options.onClose?.(); if (restore && section === next) select('dashboard'); } };
+            close(restore = true) { if (closed) return; closed = true; controller.abort(); overlay.remove(); surfaces.delete(options.id); options.onClose?.(); if (restore && section === next) {select('dashboard',{focus:false});clock.requestAnimationFrame(()=>{if(returnFocus instanceof HTMLElement&&returnFocus.isConnected&&returnFocus.getClientRects().length)returnFocus.focus({preventScroll:true});else heading()?.focus({preventScroll:true});});} } };
         surfaces.set(options.id, value);
         return value;
     }
@@ -125,7 +131,9 @@ export function create({ management, document = globalThis.document, onChange = 
     /** @param {Event} event */
     const onNavigate = event => { const detail = /** @type {CustomEvent<{section:Section;tab?:string}>} */(event).detail; if(detail)select(detail.section,{tab:detail.tab}); };
     /** @param {KeyboardEvent} event */
-    const onEscape = event => { if(event.key !== 'Escape' || document.body.classList.contains('modal-open') || section === 'dashboard')return; const active = [...surfaces.values()].find(value => !value.overlay.hidden && (section === 'policy' ? value.overlay.id === 'peer-policy-modal' : section === 'monitoring' ? value.overlay.id === 'monitoring-modal' : section === 'tools' && value.overlay.dataset.workspaceTool === tab)); if(active){event.preventDefault();active.close();} else { event.preventDefault(); clock.history.back(); } };
+    const onEscape = event => {
+        if(event.target instanceof Element && event.target.closest('[data-node-tool]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){const controls=[...document.querySelectorAll('button[data-node-tool]')].filter(control=>!control.hasAttribute('hidden'));const index=controls.indexOf(event.target);if(index>=0){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?controls.length-1:(index+(event.key==='ArrowRight'?1:-1)+controls.length)%controls.length;const control=/** @type {HTMLButtonElement} */(controls[next]);select('tools',{tab:control.dataset.nodeTool});control.focus({preventScroll:true});}return;}
+        if(event.key !== 'Escape' || document.body.classList.contains('modal-open') || section === 'dashboard')return; const active = [...surfaces.values()].find(value => !value.overlay.hidden && (section === 'policy' ? value.overlay.id === 'peer-policy-modal' : section === 'monitoring' ? value.overlay.id === 'monitoring-modal' : section === 'tools' && value.overlay.dataset.workspaceTool === tab)); if(active){event.preventDefault();event.stopImmediatePropagation();active.close();} else { event.preventDefault();event.stopImmediatePropagation();clock.history.back(); } };
     document.addEventListener('keydown',onEscape);
     document.addEventListener('bpm:navigate-workspace',onNavigate);
     document.addEventListener('click', onClick, true);
@@ -140,7 +148,7 @@ export function create({ management, document = globalThis.document, onChange = 
         const recovery = document.querySelector('[data-node-tool="recovery"]'); if (recovery instanceof HTMLElement) recovery.hidden = !state.authenticated;
         if (!state.authenticated) { entries.clear(); if (section === 'monitoring' || section === 'policy' || (section === 'tools' && tab === 'recovery')) select('dashboard', { history: false }); }
     });
-    function clear() { for (const value of [...surfaces.values()]) value.close(false); entries.clear(); context = null; onRecovery(null); }
+    function clear() { for (const value of [...surfaces.values()]) value.close(false); entries.clear(); sectionScroll.clear(); context = null; onRecovery(null); }
     return Object.freeze({ select, getSection: () => section,
         /** @param {unknown} value */
         updateContext(value) { context = value; },
