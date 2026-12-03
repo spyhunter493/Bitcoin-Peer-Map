@@ -18,6 +18,8 @@ import { parsePolicyConfig } from '../src/server/peer-policy/store.ts';
 import { OperatorMetadataService } from '../src/server/operator-metadata.ts';
 import { FixtureMonitoring } from './fixtures/monitoring.ts';
 import type { MonitoringApi } from '../src/server/monitoring/types.ts';
+import type { BackupJob } from '../src/server/backup/service.ts';
+import { Readable } from 'node:stream';
 
 // Captured API fixtures keep browser regressions independent of external services.
 const fixtures: { peers: Peer[]; metrics: NodeMetricsSnapshot; info: DashboardInfo; mempool: MempoolResponse; blockchain: BlockchainResponse; blocks: RecentBlocks; tips: ChainTips } = JSON.parse(readFileSync(new URL('./fixtures/dashboard.json', import.meta.url), 'utf8'));
@@ -36,6 +38,19 @@ export class FixtureRuntime implements ApplicationRuntime {
     private walletPreferenceRevision = 0;
     private policyConfig: PolicyConfig = structuredClone(DEFAULT_POLICY_CONFIG);
     private policyRevision = 0;
+    private backupJob: BackupJob | null = null;
+    backups = {
+        status: () => this.backupJob ? structuredClone(this.backupJob) : null,
+        start: async (): Promise<BackupJob> => {
+            this.backupJob = { id: '11111111-1111-4111-8111-111111111111', state: 'ready', created_at: Date.now()/1000, expires_at: Date.now()/1000+600, bytes: 7, error: null };
+            return structuredClone(this.backupJob);
+        },
+        remove: async (id: string) => { if (!this.backupJob || this.backupJob.id !== id) throw new HttpError(404,'Backup is not available.','backup_missing'); this.backupJob = null; },
+        download: (id: string) => {
+            if (!this.backupJob || this.backupJob.id !== id) throw new HttpError(404,'Backup is not available.','backup_missing');
+            return { stream: Readable.from(Buffer.from('fixture')), bytes: 7, filename: 'fixture.bpmbackup', release() {} };
+        },
+    };
     constructor(settings: Settings) {
         this.settings = settings; this.rpc = new BitcoinRpcClient(settings);
         this.operatorMetadata = new OperatorMetadataService(this.metadataDir, 'fixture-node');

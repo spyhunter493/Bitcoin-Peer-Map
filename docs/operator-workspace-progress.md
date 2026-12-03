@@ -5,7 +5,7 @@
 - Repository: `/home/projects/bpm`; branch: `codex/operator-workspace-recovery`.
 - Starting commit: `0f0d2ec1f2aedf2a66bb7f96f62f1074b46e17f1` (v2.2.0).
 - Approved scope and decisions: [implementation plan](operator-workspace-plan.md).
-- Current phase: implementing the shared history, workspace, backup, and rendering foundations.
+- Current phase: integrating the implemented workstreams and migrating browser regressions to the full-page UI. Not ready to merge yet.
 - Before continuing, read `/home/projects/AGENTS.md`, this file, the plan, `git status --short`, and recent commits. Preserve unfinished changes and inspect live agent ownership before editing their files.
 - Runtime: Node `>=26 <27`; available tested binary `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin/node`. Put that directory first in PATH for npm/tests.
 - Production is not to be deployed or reconfigured as part of implementation validation. No extended soak or extra release gate.
@@ -14,10 +14,10 @@
 
 | Workstream | Owner | Status |
 | --- | --- | --- |
-| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Partial source; see backend handoff |
-| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Partial source; see frontend handoff |
-| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Core modules partial; see recovery handoff |
-| Event-driven rendering, directional diversity, integration and final validation | root | Source implemented; focused unit tests pass; browser integration pending |
+| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Core committed dcd0fc4;62 focused tests pass; boundary follow-up pending |
+| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Source wired and manual browser flows pass; automated old/new browser regressions in progress |
+| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Core committed3733acc;14 focused tests and Chromium/Firefox UI pass; Node tools test migration pending |
+| Event-driven rendering, directional diversity, backup HTTP/runtime integration and final validation | root | Core commits5fb4245/f8234ec/5688869; real app backup+restore tests pass; complete browser/container verification pending |
 
 Agents must report exact files, validation, interfaces, and remaining integration here or in their handoff. Root owns this progress file and final integration.
 
@@ -44,9 +44,13 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Frozen root rendering checkpoint Firefox browser checks passed (static idle, zoom, dialog parking/resume, no JS errors).
 - Geo admission/capture tests and existing Geo suite:27 passed,0 failed, `/tmp/bpm-operator-geo-capture.log`.
 - Backend agent initial existing monitoring/policy tests:50 passed, `/tmp/bpm-operator-backend-focused.log`; new edge-case/contract coverage still in progress.
-- Recovery agent initial focused archive/gate/restore/browser preference tests:14 passed; real application writer fence and HTTP integration still outstanding.
+- Recovery agent focused archive/gate/restore/browser preference tests:14 passed; real application writer fence and HTTP integration subsequently passed the root integration tests below.
+- Real app backup HTTP integration:3 passed, `/tmp/bpm-operator-backup-http.log`. Covers admin-before-work in all view modes, streamed download revocation/HEAD/Origin, admitted manual RPC outcome capture and actual archive download/restore with policy forced Off. Earlier failures were corrected test rate-limit/preflight timing expectations; final run is passing.
+- Capture participant tests:4 passed (admitted nested outcomes, flush/reopen order, partial failure, import busy, cancellation).
+- Whole-tree frontend/server type checks passed at the integration checkpoint, `/tmp/bpm-operator-integration-types.log` (later edits still require final checks).
+- Wider app/API-contract/runtime/backup integration tests:62 passed,0 failed, `/tmp/bpm-operator-integration-focused.log`.
 - Frozen baseline performance report: `/tmp/bpm-operator-baseline-benchmark-valid.log`; normal/reduced14/125/500 peers. The non-valid log was covered by a disclaimer and must not be used.
-- Overall type checks still fail while the frontend/backend workstreams are incomplete. Most recent diagnostic log `/tmp/bpm-operator-types.log`; no overall pass claimed.
+- Older `/tmp/bpm-operator-types.log` captured partial-source failures and is superseded by the integration type-check log above.
 
 ## Open integration notes
 
@@ -60,5 +64,7 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 ## Last completed checkpoint
 
 - Created branch and committed plan/progress as8152ebc.
-- All three agents hit a usage limit once. After user `res`, each resumed and wrote a durable per-workstream handoff. Do not infer completion from source files merely existing.
-- Root rendering/diversity source and focused regression checkpoint ready; full UI/API/recovery integration remains outstanding.
+- Agents hit usage limits twice; user `res` resumed work each time. Per-workstream handoffs and commits preserve progress. Never infer completion from files merely existing.
+- Backend core dcd0fc4, recovery core3733acc and root rendering/gate checkpoints are committed. Root backup API/runtime integration and62 wider focused app/contract/runtime checks pass; integration checkpoint commit follows this update.
+- Current ownership: root app/runtime/OpenAPI/generated types/layout-server backup fixture/backup HTTP tests; frontend app.js/workspace/monitoring/policy UI and their browser tests; recovery agent six NodeTools browser tests and recovery helper race fix; backend remaining monitoring boundary tests.
+- Next root steps: finish broader contract/runtime focused tests (`/tmp/bpm-operator-integration-focused.log`), commit backup integration; finish own performance-presets test adaptation; full regression suites/image/recovery test/performance comparison/docs/PR+release.
