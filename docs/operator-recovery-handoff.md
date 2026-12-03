@@ -12,6 +12,14 @@ Branch: `codex/operator-workspace-recovery`. Read the approved implementation pl
 - Offline helper review found a create race: Docker volume create can return an already-existing volume after list preflight. Add a unique recovery ownership label and inspect it before treating a volume as owned or deleting it; add mocked success/race tests. No real volume deletion occurred.
 - Next commit scope is the six explicitly named test files plus this handoff; helper fix/tests are a separate owned commit. Preserve unrelated agent changes and never stage with add-A.
 
+Follow-up evidence:
+
+- Node-tools adaptation checkpoint committed `442d127` (six test files plus this handoff, explicitly unvalidated at commit time).
+- Focused Chromium now passed Node Metrics, GeoIP settings, outbound settings and isolated private/node components. Node Services initially caught a real source bug: restoring `#tools` opens Node info before the initial info poll, and `monitor.refreshNodeInfo()` updated node details but left services unavailable. Frontend delegated `node/monitor.js` fix to recovery agent: shared escaped service renderer now updates on info refresh. Node Services then passed; frontend typecheck passed.
+- Shared dialogs still fails only its Node Metrics background CSS assertion: status-dot animation remains running in a hidden-dashboard workspace. Root owns the CSS fix; the assertion is retained. Its authentication/confirmation/nested-modal sections remain unchanged.
+- Helper ownership race fix implemented with unique volume label, inspect-before-claim/cleanup, and a second stopped/running-volume check before launching recovery. New mocked success/race test passed; focused recovery tests now15/15 on Node26.13.
+- Browser sessions closed after focused tests; frontend was notified it may use the browser window. No full browser run or container restore has been claimed.
+
 ## Ownership and current implementation
 
 Recovery agent owns new `src/server/backup/*`, `src/server/persistence-gate.ts`, recovery CLI/helper, new backup tests, browser display export/import utility, `src/static/js/workspace/recovery.js`, and this handoff. Existing runtime/app/policy/monitoring integration belongs to backend/root; coordinate before editing existing stores.

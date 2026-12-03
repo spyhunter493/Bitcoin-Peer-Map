@@ -94,6 +94,8 @@ export default async function assertNodeServices(browser, baseUrl) {
         await page.locator('#workspace-nav [data-workspace="tools"]').click();
         await page.locator('[data-node-tool="info"]').click();
         await page.locator('#node-info-modal.workspace-surface').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => document.querySelector('#ni-node-section .modal-row') !== null);
         await page.locator('#ni-services-section').waitFor();
+        await page.waitForFunction(() => Boolean(document.getElementById('ni-services-section')?.textContent.trim()));
     }
 }
