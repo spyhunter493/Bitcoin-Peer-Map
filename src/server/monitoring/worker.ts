@@ -239,7 +239,8 @@ function perform(op: string, data: Record<string, unknown>) {
                 }
             >();
         for (const row of rows) {
-            const time = Math.floor(Number(row.time) / width) * width;
+            const origin = data.absolute ? Number(data.from) : 0;
+            const time = origin + Math.floor((Number(row.time) - origin) / width) * width;
             const g = groups.get(time) ?? {
                 count: 0,
                 inbound: 0,

@@ -76,6 +76,8 @@ export class MonitoringService implements MonitoringApi {
     private connections = new ConnectionHistoryTracker();
     private actionIndex = new Map<string, HistoryAction>();
     private currentPeers: PeerInfo[] | null = null;
+    private currentObservedAt: number | null = null;
+    private connectionEpoch: string | null = null;
     private operations: OperationalSampler;
     private operationsAt = -Infinity;
     private capturePaused = false;
@@ -131,6 +133,11 @@ export class MonitoringService implements MonitoringApi {
     private append(events: HistoryEvent[], bucket?: import('./types.ts').HistoryBucket, actions: HistoryAction[] = []) {
         if (!this.settings.enabled || this.closed || this.capturePaused) return;
         const changes = this.connections.drain();
+        const interrupted = changes.intervals.find(interval => interval.reason && !['recording_disabled', 'backup_capture'].includes(interval.reason));
+        if (interrupted && !events.some(event => ['monitoring_gap', 'clock_gap'].includes(event.kind))) events.push({
+            id: randomUUID(), time: this.wall(), source: 'peer', kind: interrupted.reason === 'clock_gap' ? 'clock_gap' : 'monitoring_gap',
+            address: null, peer_id: null, reason: 'Detailed connection observation continuity ended: ' + interrupted.reason + '. Later observations use a fresh baseline.'
+        });
         const dropped = this.lost + this.store.dropped;
         this.lost = 0;
         this.store.dropped = 0;
@@ -154,6 +161,7 @@ export class MonitoringService implements MonitoringApi {
         const mono = observedAt / 1000,
             now = this.clock();
         this.currentPeers = peers && peers.length <= 2000 ? peers : null;
+        if (this.currentPeers) this.currentObservedAt = this.wall();
         if (peers === null) {
             this.lowSince = null;
             this.lowOutbound = false;
@@ -176,6 +184,9 @@ export class MonitoringService implements MonitoringApi {
             }
         }
         this.connections.observe(peers, observedAt, this.wall());
+        const epoch = this.connections.epochId();
+        if (epoch !== this.connectionEpoch && this.recorder.baselineValid()) this.recorder.interrupt(this.wall());
+        this.connectionEpoch = epoch;
         this.recorder.observe(peers, observedAt, this.wall());
         const events = this.recorder.drain();
         for (const event of events) {
@@ -405,7 +416,7 @@ export class MonitoringService implements MonitoringApi {
         if (!peer || connectionIdentity(normalized(peer)) !== connectionIdentity(normalized(selected)))
             throw new HttpError(409, 'This connection ended or changed. Select its replacement explicitly.', 'connection_changed');
         const connection = this.connections.current(peer);
-        return { connection: connection ? structuredClone(connection) : null, recording: this.settings.enabled, observed_at: this.wall(), linkage: connection ? 'exact_connection' : 'unavailable' };
+        return { connection: connection ? structuredClone(connection) : null, recording: this.settings.enabled, observed_at: this.currentObservedAt!, linkage: connection ? 'exact_connection' : 'unavailable' };
     }
     async historyConnections(query: URLSearchParams): Promise<HistoryConnectionsPage> { return this.store.request('connections', this.query(query, true, 'connections')); }
     async historyConnection(query: URLSearchParams): Promise<HistoryConnection> {
@@ -415,7 +426,11 @@ export class MonitoringService implements MonitoringApi {
         return result;
     }
     async policyOutcomes(query: URLSearchParams): Promise<PolicyOutcomeReport> { return this.store.request('outcomes', this.query(query)); }
-    async policyAttempts(query: URLSearchParams): Promise<HistoryAttemptsPage> { return this.store.request('attempts', this.query(query, true, 'actions')); }
+    async policyAttempts(query: URLSearchParams): Promise<HistoryAttemptsPage> {
+        if (query.has('source') && (query.getAll('source').length !== 1 || query.get('source') !== 'policy')) throw invalid();
+        const selected = new URLSearchParams(query); selected.set('source', 'policy');
+        return this.store.request('attempts', this.query(selected, true, 'actions'));
+    }
     async historyMarkers(query: URLSearchParams): Promise<HistoryMarkers> { return this.store.request('markers', this.query(query)); }
     async pauseCapture(signal?: AbortSignal): Promise<() => void> {
         signal?.throwIfAborted();
@@ -424,7 +439,7 @@ export class MonitoringService implements MonitoringApi {
         try {
             await awaitCompletion(Promise.all([this.tickWork, this.sampleWork, this.chain]), signal);
             signal?.throwIfAborted();
-            this.connections.setEnabled(false); this.recorder.setEnabled(false, this.wall());
+            this.connections.break('backup_capture'); this.connections.setEnabled(false); this.recorder.setEnabled(false, this.wall());
             this.append([{ id: randomUUID(), time: this.wall(), source: 'peer', kind: 'monitoring_gap', address: null, peer_id: null, reason: 'Recording paused briefly for an application backup; a fresh baseline follows.' }]);
             this.capturePaused = true;
             await awaitCompletion(this.store.flush(signal), signal); signal?.throwIfAborted();

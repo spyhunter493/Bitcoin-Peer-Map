@@ -71,11 +71,20 @@ export class HistoryV2 {
         else { conditions.push("first_observed_at<? AND COALESCE(json_extract(payload,'$.ended_at'),(SELECT i.last_observed_at FROM observation_intervals i WHERE i.scope=connections.scope AND i.id=connections.epoch_id),last_observed_at)>=?"); args.push(Number(data.to), Number(data.from)); }
         for (const field of ['host', ...(table === 'actions' ? ['connection_id'] : [])]) if (data[field]) { conditions.push(`${field}=?`); args.push(String(data[field])); }
         if (table === 'actions' && data.source) { conditions.push('source=?'); args.push(String(data.source)); }
+        if (table === 'actions' && data.kind) { conditions.push("json_extract(payload,'$.kind')=?"); args.push(String(data.kind)); }
+        if (data.search) {
+            conditions.push("(instr(lower(COALESCE(host,'')),?)>0 OR instr(lower(COALESCE(json_extract(payload,'$.address'),'')),?)>0 OR instr(lower(COALESCE(json_extract(payload,?),'')),?)>0)");
+            const search = String(data.search).toLowerCase(); args.push(search, search, table === 'actions' ? '$.kind' : '$.software', search);
+        }
         if (table === 'connections' && data.connection_id) { conditions.push('id=?'); args.push(String(data.connection_id)); }
         if (table === 'actions' && data.action_id) { conditions.push('id=?'); args.push(String(data.action_id)); }
         const rows = this.db.prepare(`SELECT seq,payload FROM ${table} WHERE ${conditions.join(' AND ')} ORDER BY seq DESC LIMIT ?`).all(...args, Number(data.limit) + 1);
         const more = rows.length > Number(data.limit); if (more) rows.pop();
-        return { [table === 'actions' ? 'attempts' : 'connections']: rows.map(row => table === 'connections' ? this.connection(JSON.parse(String(row.payload)).id) : JSON.parse(String(row.payload))),
+        return { [table === 'actions' ? 'attempts' : 'connections']: rows.map(row => {
+            if (table === 'connections') return this.connection(JSON.parse(String(row.payload)).id);
+            const action = JSON.parse(String(row.payload)) as HistoryAction;
+            return action.outcome_at !== null && action.outcome_at >= Number(data.to) ? { ...action, outcome: 'requested', outcome_at: null } : action;
+        }),
             next_cursor: more && rows.length ? nextCursor(data, Number(rows.at(-1)!.seq), hwm) : null, coverage };
     }
     connection(id: string): HistoryConnection | null {

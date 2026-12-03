@@ -75,6 +75,8 @@ export class ConnectionHistoryTracker {
             const returns = arrivals.filter(row => row.host === host);
             const candidates = this.departed.filter(row => row.host === host && row.return_observed_at === null && !row.return_ambiguous);
             if (!candidates.length) continue;
+            // A new outbound dial is not an inbound listener returning (or vice versa).
+            if (candidates.every(candidate => returns.every(row => row.direction !== candidate.direction))) continue;
             const survivor = [...current].some(([identity, row]) => row.host === host && this.previous?.has(identity));
             if (candidates.length !== 1 || returns.length !== 1 || survivor) {
                 for (const row of candidates) { row.return_ambiguous = true; row.ambiguity_observed_at ??= wall; this.changed.set(row.id, { ...row }); }
@@ -96,6 +98,7 @@ export class ConnectionHistoryTracker {
         if (current) return current;
         return null;
     }
+    epochId(): string | null { return this.interval?.id ?? null; }
     eventConnection(peerId: number | null, address: string | null, kind: string): HistoryConnection | null {
         const pool = kind === 'departed' ? this.departed : [...(this.previous?.values() ?? [])];
         const matches = pool.filter(row => row.peer_id === peerId && row.address === address);

@@ -8,7 +8,8 @@ import { MonitoringStore } from '../../src/server/monitoring/store.ts';
 import { MonitoringService } from '../../src/server/monitoring/service.ts';
 import { historyQuery } from '../../src/server/monitoring/query.ts';
 import { parsePeerInfo } from '../../src/server/rpc-types.ts';
-import type { HistoryAction, HistoryConnection, HistoryPage, PolicyOutcomeReport } from '../../src/server/monitoring/types.ts';
+import type { HistoryAction, HistoryConnection, HistoryPage, PolicyOutcomeReport, HistoryMarkers, HistoryTrends } from '../../src/server/monitoring/types.ts';
+import { OperationalSampler } from '../../src/server/monitoring/operations.ts';
 import { temporaryDirectory } from './helpers.ts';
 
 const peer = (id = 1, conntime = 1, address = '198.51.100.1:8333') => parsePeerInfo([{ id, addr: address, conntime, network: 'ipv4', inbound: true,
@@ -41,6 +42,13 @@ test('shared-host survivors produce ambiguity and incomplete identities never ga
     tracker.observe([{ ...a, session_id: undefined }], 4000, 103);
     assert.equal(tracker.current(a), null);
 });
+test('an outbound dial to a departed inbound host is not reported as that listener returning', () => {
+    const tracker = new ConnectionHistoryTracker(); tracker.setEnabled(true);
+    const inbound = peer(); tracker.observe([inbound], 1000, 100); const id = tracker.current(inbound)!.id; tracker.drain();
+    tracker.observe([], 2000, 101); tracker.drain();
+    const outbound = { ...peer(2, 2), inbound: false, connection_type: 'outbound-full-relay' };
+    tracker.observe([outbound], 3000, 102); assert.ok(!tracker.drain().connections.some(row => row.id === id && row.return_observed_at));
+});
 test('v1 migration retains legacy history and never invents connection/action linkage', async t => {
     const dir = temporaryDirectory(t), path = join(dir, 'history.db'), db = new DatabaseSync(path);
     db.exec(`CREATE TABLE metadata(scope TEXT PRIMARY KEY,history_revision INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 0,started_at REAL,dropped INTEGER NOT NULL DEFAULT 0,incomplete INTEGER NOT NULL DEFAULT 0,alert_revision INTEGER NOT NULL DEFAULT 0,rules TEXT NOT NULL);
@@ -53,6 +61,8 @@ test('v1 migration retains legacy history and never invents connection/action li
     const store = new MonitoringStore(dir, 'node'); t.after(() => store.close()); await store.start();
     const page = await store.request<HistoryPage>('events', { from: 0, limit: 100 });
     assert.equal(page.events[0].id, 'old'); assert.equal(page.events[0].connection_id, null); assert.equal(page.events[0].linkage, 'legacy_unlinked');
+    const byHost = await store.request<HistoryPage>('events', historyQuery(new URLSearchParams('from=0&to=200&host=198.51.100.1'), 200, true));
+    assert.equal(byHost.events[0].id, 'old'); assert.equal(byHost.events[0].host, '198.51.100.1'); assert.equal(byHost.events[0].connection_id, null);
     const report = await store.request<PolicyOutcomeReport>('outcomes', { from: 0, to: 200 });
     assert.equal(report.requests.legacy_unlinked, 1); assert.equal(report.cohorts.targets, 0);
     const read = new DatabaseSync(path, { readOnly: true }); assert.equal(read.prepare('PRAGMA user_version').get()!.user_version, 2); read.close();
@@ -115,6 +125,13 @@ test('inspection validates the entire cached tuple and passive tracking continue
     assert.throws(() => f.svc.inspectConnection(payload), { status: 409 }); f.advance(31);
     assert.throws(() => f.svc.inspectConnection({ ...payload, id: 2, conntime: 2 }), { status: 409 });
 });
+test('losing and restoring complete session metadata records gaps rather than invented departures', async t => {
+    const f = fixture(temporaryDirectory(t)); t.after(() => f.svc.stop()); await f.svc.start(); await f.svc.setHistorySettings({ expected_revision: 0, enabled: true }); f.observe();
+    f.advance(10); f.observe([{ ...peer(), session_id: undefined }]); f.advance(10); f.observe(); await f.svc.store.flush();
+    const page = await f.svc.historyEvents(new URLSearchParams('window=1h'));
+    assert.ok(page.events.some(event => event.kind === 'monitoring_gap'));
+    assert.ok(!page.events.some(event => ['departed', 'arrived', 'same_address_return'].includes(event.kind)));
+});
 test('capture cancellation stops waiting for admitted sampling without leaving recording paused', async t => {
     let release!: () => void; const hold = new Promise<void>(resolve => { release = resolve; });
     const f = fixture(temporaryDirectory(t), () => hold); t.after(() => f.svc.stop()); await f.svc.start(); await f.svc.setHistorySettings({ expected_revision: 0, enabled: true }); f.observe();
@@ -123,4 +140,48 @@ test('capture cancellation stops waiting for admitted sampling without leaving r
     await assert.rejects(pause, /capture deadline/); release(); await tick;
     f.advance(10); f.observe([peer(), peer(2, 2, '198.51.100.2:8333')]); await f.svc.store.flush();
     assert.ok((await f.svc.historyEvents(new URLSearchParams('window=1h'))).events.some(e => e.kind === 'arrived'));
+});
+
+test('capture drains an already-admitted maintenance/incident tick and prevents later durable writes until resumed', async t => {
+    const f = fixture(temporaryDirectory(t)); t.after(() => f.svc.stop()); await f.svc.start(); await f.svc.setHistorySettings({ expected_revision: 0, enabled: true }); f.observe(); await f.svc.store.flush();
+    let release!: () => void, entered!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; }), began = new Promise<void>(resolve => { entered = resolve; });
+    const original = f.svc.store.request.bind(f.svc.store); let writes = 0;
+    t.mock.method(f.svc.store, 'request', async (op: string, data: Record<string, unknown> = {}, optional = false, signal?: AbortSignal) => {
+        if (['append', 'prune', 'incident'].includes(op)) writes++;
+        if (op === 'prune') { entered(); await blocked; }
+        return original(op, data, optional, signal);
+    });
+    f.advance(3600); const tick = f.svc.tick(); await began;
+    let completed = false; const pause = f.svc.pauseCapture().then(resume => { completed = true; return resume; });
+    await Promise.resolve(); assert.equal(completed, false);
+    release(); await tick; const resume = await pause, before = writes;
+    f.advance(10); f.observe(); await f.svc.tick(); assert.equal(writes, before);
+    resume(); f.advance(10); f.observe(); await f.svc.store.flush(); assert.ok(writes > before);
+});
+
+test('absolute charts remain bounded at non-aligned ranges, preserve unknown traffic, and aggregate markers', async t => {
+    const dir = temporaryDirectory(t); let store = new MonitoringStore(dir, 'node'); await store.start();
+    await store.request('configure', { expected_revision: 0, enabled: true, now: 0 }); await store.close();
+    const db = new DatabaseSync(join(dir, 'history.db')); db.exec('BEGIN');
+    const insert = db.prepare('INSERT INTO buckets VALUES(?,?,?,?,?,?,?)');
+    for (let time = 0; time < 180060; time += 60) insert.run('node', time, 5, 4, '{"ipv4":9}', time === 120 ? null : 10, 20);
+    db.exec('COMMIT'); db.close();
+    store = new MonitoringStore(dir, 'node'); t.after(() => store.close()); await store.start();
+    const events = Array.from({ length: 1000 }, (_, i) => ({ ...event('marker' + i, i * 180 + 30), source: i % 2 ? 'policy' as const : 'peer' as const, kind: i % 2 ? 'succeeded' : 'monitoring_gap' }));
+    await store.request('append', { events, now: 180010 });
+    const query = historyQuery(new URLSearchParams('from=10&to=180010'), 180010);
+    const trends = await store.request<HistoryTrends>('trends', query); assert.ok(trends.buckets.length <= 1000); assert.equal(trends.buckets[0].rx_bps, null);
+    assert.equal(trends.buckets[0].sample_count, 3);
+    const markers = await store.request<HistoryMarkers>('markers', query); assert.ok(markers.markers.length <= 200); assert.equal(markers.markers.reduce((n, marker) => n + marker.count, 0), 1000);
+});
+
+test('operational snapshots distinguish BPM volume/database capacity and reads never probe or expose paths', async t => {
+    const dir = temporaryDirectory(t), store = new MonitoringStore(dir, 'node'); t.after(() => store.close()); await store.start();
+    let now = 1000; const sampler = new OperationalSampler(dir, store, () => now); t.after(() => sampler.close());
+    const request = t.mock.method(store, 'request'); await sampler.sample(); const calls = request.mock.callCount();
+    const snapshot = sampler.snapshot(); assert.ok(snapshot.process!.heap_limit_bytes > 0); assert.ok(snapshot.volume!.total_bytes > 0);
+    assert.equal(snapshot.storage!.database_limit_bytes, 256 * 1024 * 1024); assert.equal(snapshot.storage!.connection_limit, 100000);
+    assert.equal(snapshot.stale, false); assert.doesNotMatch(JSON.stringify(snapshot), /history\.db|rpc_url|Authorization/); assert.ok(!JSON.stringify(snapshot).includes(dir));
+    now += 121; for (let i = 0; i < 10; i++) assert.equal(sampler.snapshot().stale, true); assert.equal(request.mock.callCount(), calls);
 });

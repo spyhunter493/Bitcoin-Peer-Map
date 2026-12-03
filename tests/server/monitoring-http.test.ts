@@ -47,7 +47,7 @@ test('new history, diagnostics, alerts, annotations and views remain admin-only 
         const inspect = t.mock.method(runtime.monitoring, 'historyEvents');
         for (const token of [null, VIEW]) {
             const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-            for (const path of endpoints)
+            for (const path of [...endpoints, '/api/history/inspection'])
                 for (const method of ['GET', 'HEAD']) {
                     const r = await fetch(base + path + '?limit=malformed', { method, headers });
                     assert.ok([401, 429].includes(r.status), path);

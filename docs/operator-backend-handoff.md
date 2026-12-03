@@ -4,7 +4,7 @@ Branch: `codex/operator-workspace-recovery`. Read `/home/projects/AGENTS.md`, th
 
 ## Current checkpoint
 
-The core backend foundation is implemented and integrated. Focused monitoring/v2/HTTP/policy validation reached **62 tests passing**, and the server TypeScript and API-generation checks passed before the checkpoint commit. The wider repository/browser suites remain root's integration work; additional backend boundary tests/review continue in this workstream.
+The core backend foundation is implemented and integrated in `dcd0fc4`. Focused monitoring/v2/HTTP/policy validation reached **62 tests passing**, and server TypeScript/API-generation checks passed at that checkpoint. Follow-up boundary/load tests then passed **60 tests**; the final metadata-continuity change passed **26 targeted v2/service/recorder tests**. The wider repository/browser suites remain root's integration work.
 
 Server contracts in `src/server/monitoring/types.ts`, passive identity tracker `connections.ts`, absolute-query/cursor helper `query.ts`, operational sampling helper `operations.ts`, and history v2 storage helper `storage-v2.ts` are wired into worker/service/runtime/API. Policy audit is emitted separately after durable commits; authority JSON/schema and action budgets are unchanged. Manual actions receive one lifecycle ID. No production changes.
 
@@ -21,9 +21,10 @@ Server contracts in `src/server/monitoring/types.ts`, passive identity tracker `
 
 1. Root may now integrate backup routes/admission/Geo/runtime wiring in `app.ts`, `runtime.ts`, OpenAPI and generated types. Backend agent retains monitoring/policy modules and backend tests; coordinate before touching those.
 2. Frontend agent owns fixture methods in `tests/fixtures/monitoring.ts` for the new routes. Inspection compares normalized empty/missing transport/session fields but does not grant an exact reference for incomplete identities.
-3. Complete additional marker/partial-bucket/operational-statistics/capture-race tests and review bounded retention behavior. Existing v1 migration, connection reuse/gap/shared-host tests, absolute cursor, cohort denominator/censoring, audit linkage/observer isolation, capture preservation and deadline tests are present.
-4. Run wider API contract/security/load tests and report integration issues. Core legacy numeric cursors remain; exact host filters safely normalize literal legacy addresses without guessing session/action links.
+3. Boundary checks now cover non-aligned <=1000 chart buckets, unknown traffic, aggregated <=200 markers, cached operational stats/no request probes/no paths, maintenance/incident capture drain, direction-aware return evidence and metadata loss/restoration without invented departures. Existing v1 migration, reuse/gap/shared-host tests, absolute cursors, cohort censoring, audit isolation, capture preservation/deadline and retention-load tests pass.
+4. Root owns broader API/security/browser/container checks after integration. The generic API contract check temporarily encountered the in-progress backup fixture; root has since completed that integration. Core legacy numeric cursors remain; exact host filters safely normalize literal legacy addresses without guessing session/action links.
+5. Backend agent is reviewing root's real backup writer fence read-only, then updating only `docs/monitoring.md` and `docs/architecture.md` for the implemented behavior.
 
 ## Runtime and validation
 
-Use Node26.13 at `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin` first in PATH. Focused log: `/tmp/bpm-operator-backend-checkpoint.log` (62 tests). Type check: `tsc -p tsconfig.server.json`; API: `npm run check:api`. No push, merge, release, deployment or production mutation is authorized for subagents.
+Use Node26.13 at `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin` first in PATH. Logs: `/tmp/bpm-operator-backend-checkpoint.log` (62 tests), `/tmp/bpm-operator-backend-final-focused.log` (60), `/tmp/bpm-operator-backend-followup.log` (26). Type check/API passed at the first checkpoint; a later type run encountered root's then-in-progress backup HTTP test header typing, reported to root. No push, merge, release, deployment or production mutation is authorized for subagents.
