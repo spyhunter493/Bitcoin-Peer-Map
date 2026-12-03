@@ -115,7 +115,7 @@ function create(options) {
     ];
 
     // Visible column keys (start with defaults, can be toggled later)
-    const DEFAULT_VISIBLE_COLUMNS = COLUMNS.filter((c) => c.vis).map((c) => c.key);
+    const DEFAULT_VISIBLE_COLUMNS = ['id', 'network', 'direction', 'addr', 'subver', 'conntime_fmt', 'country', 'isp', 'ping_ms', 'tx_bps', 'rx_bps'];
     /** @type {string[]} */
     let visibleColumns = [...DEFAULT_VISIBLE_COLUMNS];
 

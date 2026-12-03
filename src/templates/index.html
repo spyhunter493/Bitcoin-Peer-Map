@@ -8,8 +8,10 @@
     <link rel="stylesheet" href="/static/css/app.css?v={{ asset_revision }}">
     <link rel="stylesheet" href="/static/css/peer-policy.css?v={{ asset_revision }}">
     <link rel="stylesheet" href="/static/css/monitoring.css?v={{ asset_revision }}">
+    <link rel="stylesheet" href="/static/css/workspace.css?v={{ asset_revision }}">
     <link rel="stylesheet" href="/static/css/saved-views.css?v={{ asset_revision }}">
-    <link rel="stylesheet" href="/static/css/distribution.css?v={{ asset_revision }}"><!-- [DISTRIBUTION] -->
+    <link rel="stylesheet" href="/static/css/distribution.css?v={{ asset_revision }}">
+    <link rel="stylesheet" href="/static/css/distribution-direction.css?v={{ asset_revision }}"><!-- [DISTRIBUTION] -->
     <link rel="stylesheet" href="/static/v/{{ asset_revision }}/vendor/cinzel/index.css">
 </head>
 <body data-repository-url="{{ repository_url }}" data-asset-revision="{{ asset_revision }}">
@@ -76,26 +78,56 @@
         </div>
     </header>
 
+
+    <nav id="workspace-nav" class="workspace-nav" aria-label="Primary navigation" hidden>
+        <div class="workspace-nav-links">
+            <button type="button" data-workspace="dashboard" aria-current="page">Dashboard</button>
+            <button type="button" data-workspace="peers">Peers</button>
+            <button type="button" data-workspace="policy">Inbound policy</button>
+            <button type="button" data-workspace="monitoring" hidden>Monitoring<span id="monitoring-alert-count" hidden></span></button>
+            <button type="button" data-workspace="tools">Node tools</button>
+        </div>
+        <label class="workspace-density">Density <select id="workspace-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+    </nav>
+    <div id="workspace-global-status" class="workspace-global-status"></div>
+    <main id="operator-workspace" class="operator-workspace" hidden>
+        <section id="workspace-peers" data-workspace-section="peers" hidden><h1 id="workspace-peers-heading" tabindex="-1">Connected peers</h1><div id="workspace-peers-host"></div></section>
+        <section id="workspace-policy" data-workspace-section="policy" hidden><h1 id="workspace-policy-heading" tabindex="-1">Inbound policy</h1><div id="workspace-policy-host"></div></section>
+        <section id="workspace-monitoring" data-workspace-section="monitoring" hidden><h1 id="workspace-monitoring-heading" tabindex="-1">Monitoring</h1><div id="workspace-monitoring-host"></div></section>
+        <section id="workspace-tools" data-workspace-section="tools" hidden>
+            <h1 id="workspace-tools-heading" tabindex="-1">Node tools</h1>
+            <div class="workspace-tool-tabs" role="tablist" aria-label="Node tools">
+                <button type="button" role="tab" data-node-tool="info" aria-selected="true">Node info</button>
+                <button type="button" role="tab" data-node-tool="metrics" aria-selected="false">Metrics</button>
+                <button type="button" role="tab" data-node-tool="blocks" aria-selected="false">Blocks</button>
+                <button type="button" role="tab" data-node-tool="tips" aria-selected="false">Chain tips</button>
+                <button type="button" role="tab" data-node-tool="geoip" aria-selected="false">GeoIP</button>
+                <button type="button" role="tab" data-node-tool="recovery" aria-selected="false" hidden>Backup &amp; recovery</button>
+            </div><div id="workspace-tools-host"></div><div id="workspace-backup-host" hidden></div>
+        </section>
+        <section id="workspace-inspector" data-workspace-section="inspector" hidden><h1 id="workspace-inspector-heading" tabindex="-1">Peer inspector</h1><div id="workspace-inspector-host"></div></section>
+    </main>
+
     <!-- Flight deck hover tooltip -->
     <div id="fd-tooltip" class="fd-tooltip hidden"></div>
 
     <!-- Left map HUD — controls follow the visible stats -->
     <div class="map-hud">
       <div id="map-overlay" class="map-overlay">
-        <button type="button" aria-haspopup="dialog" aria-controls="system-info-modal" class="mo-row mo-sys-row" id="mo-row-peers"><span class="mo-label">Peers</span> <span class="mo-value" id="mo-peers" title="Total connected peers">0</span></button>
-        <button type="button" aria-haspopup="dialog" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-netin" title="Bitcoin node P2P download rate — click for node metrics">
+        <button type="button" aria-controls="system-info-modal" class="mo-row mo-sys-row" id="mo-row-peers"><span class="mo-label">Peers</span> <span class="mo-value" id="mo-peers" title="Total connected peers">0</span></button>
+        <button type="button" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-netin" title="Bitcoin node P2P download rate — click for node metrics">
             <span class="mo-label">P2P &#8595;</span>
             <span class="mo-value mo-traffic-value" id="ro-rate-in">&mdash;</span>
         </button>
-        <button type="button" aria-haspopup="dialog" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-netout" title="Bitcoin node P2P upload rate — click for node metrics">
+        <button type="button" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-netout" title="Bitcoin node P2P upload rate — click for node metrics">
             <span class="mo-label">P2P &#8593;</span>
             <span class="mo-value mo-traffic-value" id="ro-rate-out">&mdash;</span>
         </button>
-        <button type="button" aria-haspopup="dialog" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-p2p-in" title="Bitcoin node P2P download total since the Bitcoin node started — click for node metrics">
+        <button type="button" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-p2p-in" title="Bitcoin node P2P download total since the Bitcoin node started — click for node metrics">
             <span class="mo-label">P2P &#8595;</span>
             <span class="mo-value mo-traffic-value" id="mo-p2p-in">&mdash;</span>
         </button>
-        <button type="button" aria-haspopup="dialog" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-p2p-out" title="Bitcoin node P2P upload total since the Bitcoin node started — click for node metrics">
+        <button type="button" aria-controls="system-info-modal" class="mo-row mo-sys-row mo-traffic-row" id="mo-row-p2p-out" title="Bitcoin node P2P upload total since the Bitcoin node started — click for node metrics">
             <span class="mo-label">P2P &#8593;</span>
             <span class="mo-value mo-traffic-value" id="mo-p2p-out">&mdash;</span>
         </button>
@@ -201,7 +233,7 @@
         <div id="peer-panel-handle" class="peer-panel-handle">
             <div class="handle-row1">
                 <div class="peer-toolbar-filters">
-                    <span class="handle-title">PEER LIST</span>
+                    <span class="handle-title" id="workspace-dashboard-heading" role="heading" aria-level="2" tabindex="-1">PEER LIST</span>
                     <span class="handle-show-label">Show:</span>
                     <div class="handle-nets" role="group" aria-label="Peer network filters">
                         <button type="button" class="net-badge net-all active" data-net="all" title="Click to show all peers" aria-pressed="true">All <span class="badge-count" id="bc-all">0</span></button>
@@ -228,12 +260,13 @@
                     </div>
                     <button class="handle-btn handle-btn-warn" id="btn-bans" title="View and manage banned peers">Banned Peers</button>
                     <button type="button" class="handle-btn handle-btn-accent" id="btn-inbound-policy" aria-haspopup="dialog" aria-controls="peer-policy-modal" aria-expanded="false" title="Preview and configure inbound listener cleanup">Inbound policy</button>
-                    <button type="button" class="handle-btn handle-btn-accent" id="btn-monitoring" aria-haspopup="dialog" aria-controls="monitoring-modal" aria-expanded="false" hidden>Monitoring<span id="monitoring-alert-count" hidden></span></button>
+                    <button type="button" class="handle-btn handle-btn-accent" id="btn-monitoring" aria-haspopup="dialog" aria-controls="monitoring-modal" aria-expanded="false" hidden>Monitoring</button>
                     <button type="button" class="handle-btn handle-btn-accent" id="btn-saved-views" aria-haspopup="dialog" aria-controls="saved-views-modal" aria-expanded="false" hidden>Saved views</button>
                     <button class="handle-btn handle-btn-accent" id="btn-node-info-peer" title="View detailed node information">NODE-INFO</button>
                     <button class="handle-btn handle-btn-accent" id="btn-recent-blocks" title="View recently validated blocks">BLOCKS</button>
                     <button class="handle-btn handle-btn-accent" id="btn-geoip-db-peer" title="GeoIP database info and updates">GEOIP-DB</button>
                     <button class="handle-btn handle-btn-accent" id="btn-chain-tips" title="View chain tips and fork status">CHAIN-TIPS</button>
+                    <button type="button" class="handle-btn handle-btn-accent" id="btn-expand-peers">Expand peer list</button>
                     <button class="handle-btn handle-btn-dim" id="btn-autofit" title="Automatic column size to fit">FIT</button>
                     <button type="button" class="handle-btn handle-btn-dim" id="btn-minimize" aria-expanded="true" aria-controls="peer-panel-body" aria-label="Hide peer list table" title="Toggle peer list table">&#9660;</button>
                     <button class="handle-btn handle-btn-dim" id="btn-table-settings" title="Table settings: columns, transparency">&#9881;</button>

@@ -1,0 +1,54 @@
+[hidden] { display: none !important; }
+.workspace-nav { position: fixed; top: 46px; left: 0; right: 0; z-index: 110; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 18px; background: var(--bg-deep); border-bottom: 1px solid var(--text-dim); font-family: var(--font-ui); }
+.workspace-nav-links, .workspace-tool-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+.workspace-nav button, .workspace-tool-tabs button { padding: 7px 12px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font: 500 13px var(--font-ui); cursor: pointer; }
+.workspace-nav button[aria-current="page"], .workspace-tool-tabs button[aria-selected="true"] { color: var(--accent); background: rgba(var(--bg-surface-rgb), .95); border-color: var(--accent-dim); }
+.workspace-density { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 12px; }
+.workspace-density select { color: var(--text-primary); background: var(--bg-deep); border: 1px solid var(--text-dim); padding: 5px; border-radius: var(--radius); }
+.workspace-global-status { position: fixed; top: 94px; left: 0; right: 0; z-index: 105; background: var(--bg-deep); }
+.workspace-global-status:empty { display: none; }
+.workspace-global-status .peer-policy-toolbar { margin: 0; padding: 5px 18px; }
+.operator-workspace { position: fixed; inset: 126px 0 0; z-index: 80; padding: 20px clamp(14px, 3vw, 48px); overflow: auto; background: var(--bg-void); font-family: var(--font-ui); }
+.operator-workspace > section { min-height: 100%; max-width: 1600px; margin: 0 auto; }
+.operator-workspace h1 { margin: 0 0 18px; font-size: 24px; font-weight: 600; }
+.workspace-surface { max-width: 1280px; }
+.workspace-surface > .modal-body { max-height: none; padding: 0; overflow: visible; }
+.workspace-surface .peer-policy-content, .workspace-surface .monitoring-panel { max-height: none; overflow: visible; }
+.workspace-surface .peer-policy-sticky { position: sticky; top: -20px; z-index: 2; background: var(--bg-void); padding-top: 10px; }
+.workspace-tool-tabs { margin-bottom: 20px; }
+body[data-workspace]:not([data-workspace="dashboard"]) #basemap,
+body[data-workspace]:not([data-workspace="dashboard"]) #map-connections,
+body[data-workspace]:not([data-workspace="dashboard"]) #worldmap,
+body[data-workspace]:not([data-workspace="dashboard"]) .map-hud,
+body[data-workspace]:not([data-workspace="dashboard"]) #as-distribution-container,
+body[data-workspace]:not([data-workspace="dashboard"]) #as-detail-panel,
+body[data-workspace]:not([data-workspace="dashboard"]) #pn-container,
+body[data-workspace]:not([data-workspace="dashboard"]) #pn-detail-panel { visibility: hidden; pointer-events: none; }
+body[data-workspace]:not([data-workspace="dashboard"]):not([data-workspace="peers"]) > #peer-panel { visibility: hidden; pointer-events: none; }
+body[data-workspace="dashboard"] .map-hud { top: 136px; }
+body[data-workspace="dashboard"] #as-distribution-container { margin-top: 70px; }
+#workspace-peers-host #peer-panel { position: relative; inset: auto; max-height: none; width: 100%; background: var(--bg-deep); }
+#workspace-peers-host .peer-panel-body { max-height: none !important; display: block !important; }
+#workspace-peers-host .peer-table-wrap { max-height: calc(100vh - 300px); min-height: 200px; }
+#workspace-peers-host #btn-minimize { display: none; }
+body[data-workspace] #btn-inbound-policy, body[data-workspace] #btn-monitoring, body[data-workspace] #btn-node-info-peer, body[data-workspace] #btn-recent-blocks, body[data-workspace] #btn-chain-tips, body[data-workspace] #btn-geoip-db-peer { display: none; }
+.workspace-surface p, .workspace-surface label, .workspace-surface button, .peer-toolbar-actions button { font-family: var(--font-ui); }
+.workspace-surface code, .workspace-data { font-family: var(--font-data); }
+body[data-density="comfortable"] .peer-table td { padding-top: 9px; padding-bottom: 9px; }
+body[data-density="compact"] .peer-table td { padding-top: 4px; padding-bottom: 4px; }
+.workspace-inspector-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.workspace-inspector-tabs [aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+.workspace-inspector-note { padding: 12px; border-left: 3px solid var(--warn); color: var(--text-secondary); }
+.workspace-inspector-details .peer-popup-footer, .workspace-inspector-details .peer-popup-resize-handle, .workspace-inspector-details .peer-popup-back { display: none; }
+.workspace-inspector-details .peer-popup-scroll { max-height: none; }
+.workspace-inspector-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.workspace-inspector-header code { overflow-wrap: anywhere; }
+@media (max-width: 780px) { .workspace-nav { padding: 5px 8px; } .workspace-nav button { padding: 7px 6px; font-size: 12px; } .workspace-density { display: none; } .operator-workspace { padding: 16px 12px; } }
+@media (max-width: 480px) { .workspace-nav { top: 46px; } .workspace-nav-links { gap: 0; } .workspace-nav button { padding: 7px 5px; font-size: 11px; } .operator-workspace { inset-block-start: 145px; } .workspace-global-status { top: 102px; } }
+
+.operator-workspace .dialog-btn { background: rgba(88,166,255,.04); color: var(--text-secondary); border: 1px solid var(--accent-dim); border-radius: var(--radius); padding: 8px 13px; cursor: pointer; }
+.operator-workspace .dialog-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--accent); background: rgba(88,166,255,.12); }
+.operator-workspace button:focus-visible, .workspace-nav button:focus-visible, .operator-workspace svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.operator-workspace input, .operator-workspace textarea { color: var(--text-primary); background: var(--bg-deep); border:1px solid var(--accent-dim); border-radius: var(--radius); padding: 8px; max-width:100%; box-sizing:border-box; }
+#inspector-notes { display: grid; gap: 14px; max-width: 680px; margin-top:16px; }
+#inspector-notes label { display: grid; gap: 6px; }

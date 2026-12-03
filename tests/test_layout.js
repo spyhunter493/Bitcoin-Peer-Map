@@ -22,6 +22,8 @@ import assertGeoIPSettings from './test_geoip_settings.js';
 import assertOutboundSettings from './test_outbound_settings.js';
 import assertPeerPolicy from './test_peer_policy.js';
 import assertMonitoring from './test_monitoring.js';
+import assertOperatorWorkspace from './test_operator_workspace.js';
+import assertRecovery from './test_recovery.js';
 import assertSavedViews from './test_saved_views.js';
 import assertPerformancePresets from './test_performance_presets.js';
 import assertNodeServices from './test_node_services.js';
@@ -959,6 +961,8 @@ const suites = [
     ['optional outbound settings', assertOutboundSettings],
     ['inbound policy controls', assertPeerPolicy],
     ['administrator monitoring and history', assertMonitoring],
+    ['operator full-page workspace and investigation', assertOperatorWorkspace],
+    ['backup and browser display recovery controls', assertRecovery],
     ['shared saved views and policy annotations', assertSavedViews],
     ['performance presets and static rendering', assertPerformancePresets],
     ['distribution coverage', assertDistributionCoverage],

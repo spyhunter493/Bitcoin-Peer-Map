@@ -47,7 +47,7 @@ export default async function assertMonitoring(browser, baseUrl) {
     try {
         await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
         await page.locator('#peer-tbody tr[data-id]').first().waitFor();
-        assert.equal(await page.locator('#btn-monitoring').isVisible(), false, 'private Monitoring entry stays hidden before management unlock');
+        assert.equal(await page.locator('button[data-workspace="monitoring"]').isVisible(), false, 'private Monitoring entry stays hidden before management unlock');
         assert.equal(requests.length, 0, 'ordinary monitoring does not fetch private history, diagnostics, or alerts');
         for (const path of ['/api/history/events', '/api/alerts', '/api/diagnostics']) {
             const denied = await context.request.head(baseUrl + path);
@@ -58,15 +58,16 @@ export default async function assertMonitoring(browser, baseUrl) {
 
         // The existing policy unlock exercises the same management generation
         // as the Monitoring entry; the new panel never introduces a second token.
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#admin-token-input').fill(FIXTURE_ADMIN_TOKEN);
         await page.locator('#admin-token-submit').click();
         await page.locator('#peer-policy-modal').waitFor();
         await page.keyboard.press('Escape');
         await page.locator('#peer-policy-modal').waitFor({ state: 'detached' });
-        await page.locator('#btn-monitoring').waitFor({ state: 'visible' });
-        await page.locator('#btn-monitoring').click();
-        await page.getByRole('dialog', { name: 'Monitoring', exact: true }).waitFor();
+        await page.locator('button[data-workspace="monitoring"]').waitFor({ state: 'visible' });
+        await page.locator('button[data-workspace="monitoring"]').click();
+        await page.locator('#monitoring-modal').waitFor();
+        await tab('history');
         await waitPage(1, 50);
         assert.equal(await page.locator('#monitoring-previous').isDisabled(), true);
         assert.equal(await page.locator('#monitoring-next').isEnabled(), true);
@@ -94,7 +95,8 @@ export default async function assertMonitoring(browser, baseUrl) {
         assert.ok((await page.locator('.monitoring-event').allTextContents()).every(text => text.includes('manual · arrival') && text.includes('198.51.100.2')));
         const filteredRequest = requests.filter(request => request.path === '/api/history/events').at(-1);
         const parameters = new URLSearchParams(filteredRequest.query);
-        assert.equal(parameters.get('window'), '30d');
+        assert.equal(Number(parameters.get('to'))-Number(parameters.get('from')),2592000);
+        assert.equal(parameters.has('window'),false);
         assert.equal(parameters.get('limit'), '50');
         assert.equal(parameters.has('cursor'), false);
         const hundred = await context.request.get(baseUrl + '/api/history/events?limit=100');
@@ -171,7 +173,7 @@ export default async function assertMonitoring(browser, baseUrl) {
         await page.waitForFunction(() => document.getElementById('monitoring-message')?.textContent === 'Settings saved.');
 
         await page.setViewportSize({ width: 360, height: 740 });
-        const geometry = await page.locator('#monitoring-modal [role="dialog"]').evaluate(dialog => {
+        const geometry = await page.locator('#workspace-monitoring').evaluate(dialog => {
             const box = dialog.getBoundingClientRect();
             const panel = dialog.querySelector('.monitoring-panel:not([hidden])');
             return { left: box.left, right: box.right, width: innerWidth, overflow: panel.scrollWidth > panel.clientWidth + 1 };
@@ -179,7 +181,8 @@ export default async function assertMonitoring(browser, baseUrl) {
         assert.ok(geometry.left >= 0 && geometry.right <= geometry.width && !geometry.overflow, `Monitoring fits a narrow viewport: ${JSON.stringify(geometry)}`);
         await page.locator('#monitoring-tab-alerts').focus();
         await page.keyboard.press('Home');
-        await page.waitForFunction(() => document.activeElement.id === 'monitoring-tab-history');
+        await page.waitForFunction(() => document.activeElement.id === 'monitoring-tab-overview');
+        await tab('history');
         await waitPage(1, 5);
 
         // A clipboard operation belonging to a closed dialog cannot populate a
@@ -193,8 +196,7 @@ export default async function assertMonitoring(browser, baseUrl) {
         await page.waitForFunction(() => typeof window.rejectMonitoringClipboard === 'function');
         await page.keyboard.press('Escape');
         await page.locator('#monitoring-modal').waitFor({ state: 'detached' });
-        await page.locator('#btn-monitoring').click();
-        await waitPage(1, 50);
+        await page.locator('button[data-workspace="monitoring"]').click();
         await tab('health');
         await page.locator('#monitoring-copy-diagnostics').waitFor();
         await page.evaluate(() => window.rejectMonitoringClipboard(new DOMException('Late clipboard failure', 'NotAllowedError')));
@@ -202,7 +204,7 @@ export default async function assertMonitoring(browser, baseUrl) {
         assert.equal(await page.locator('#monitoring-report').isVisible(), false, 'a stale clipboard failure does not reveal an old report in a replacement dialog');
         assert.equal(await page.locator('#monitoring-message').textContent(), '');
         await tab('history');
-        await waitPage(1, 50);
+        await waitPage(1, 5);
 
         holdHistory = true;
         let readyTimeout;
@@ -216,7 +218,7 @@ export default async function assertMonitoring(browser, baseUrl) {
         // Simulate a lock from another management surface while the modal owns focus.
         await page.locator('#admin-lock').evaluate(button => button.click());
         await page.locator('#monitoring-modal').waitFor({ state: 'detached' });
-        await page.waitForFunction(() => document.getElementById('btn-monitoring').hidden);
+        await page.waitForFunction(() => document.querySelector('button[data-workspace="monitoring"]').hidden);
         releaseHistory?.(); releaseHistory = null;
         await finished;
         await nextFrames(page);
