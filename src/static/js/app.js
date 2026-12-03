@@ -65,7 +65,7 @@ const viewing = createViewingAuthentication({
         const current = ++generation;
         const { create } = await import('./map/controller.js');
         if (current !== generation) return;
-        dashboard = create({ onInspectPeer: (peer, origin) => inspector.open({ peer, origin: String(origin || 'peers') }) });
+        dashboard = create({ onInspectPeer: (peer, origin) => inspector.open({ peer, origin: origin || 'peers' }) });
         dashboard.start();
         workspace.setViewing(true);
         dashboard.setVisible(workspace.getSection() === 'dashboard');

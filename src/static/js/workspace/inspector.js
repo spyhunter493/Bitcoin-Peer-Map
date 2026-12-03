@@ -6,13 +6,14 @@ import { connectionTypes } from '../core/format.js';
 import { coverage, eventRows, date } from '../monitoring/presentation.js';
 
 /** @typedef {import('../../../server/monitoring/types').HistoryConnection} Connection */
-/** @typedef {{peer:import('../types').Peer|null;connection:Connection|null;origin:string;tab:string;from:number;to:number;timelineScope?:'connection'|'address';noteDraft?:{address:string;label:string;note:string;revision:number}}} Selection */
+/** @typedef {{peer:import('../types').Peer|null;connection:Connection|null;origin:unknown;tab:string;from:number;to:number;timelineScope?:'connection'|'address';noteDraft?:{address:string;label:string;note:string;revision:number}}} Selection */
 /** @param {{management:import('../types').ManagementController;workspace:ReturnType<typeof import('./controller.js').create>;getPeer:(id:number)=>import('../types').Peer|undefined;document?:Document}} options */
 export function create({ management, workspace, getPeer, document = globalThis.document }) {
     const host = document.getElementById('workspace-inspector-host');
     let state = management.getState(), generation = 0, requests = new AbortController();
     /** @type {Selection|null} */ let selection = null;
     let loading = false;
+    /** @type {unknown} */ let pendingOrigin = null;
     const tabs = { overview: 'Overview', timeline: 'Timeline', policy: 'Policy', notes: 'Keep & notes' };
     /** @param {import('../types').Peer} peer */
     const identity = peer => JSON.stringify([peer.id, peer.addr, peer.conntime, peer.network, peer.direction, peer.connection_type, peer.transport_protocol_type || '', peer.session_id || '']);
@@ -62,7 +63,7 @@ export function create({ management, workspace, getPeer, document = globalThis.d
         const tab = selection.tab;
         if (tab === 'overview') {
             const peer = currentPeer() || selection.peer;
-            target.innerHTML = peer ? `<div class="workspace-inspector-details">${renderPeerDetails(peer,{serviceFlags,connectionTypeLabels:connectionTypes}).html}</div>` +
+            target.innerHTML = peer ? `<div class="workspace-inspector-details">${renderPeerDetails(peer,{serviceFlags,connectionTypeLabels:connectionTypes,privateNetwork:peer.is_public===false}).html}</div>` +
                 (currentPeer() ? '<button type="button" class="dialog-btn" id="inspector-disconnect">Disconnect…</button>' : '') :
                 `<h2>Recorded connection</h2><dl>${Object.entries(selection.connection || {}).filter(([key]) => !['epoch_id','id','return_connection_id'].includes(key)).map(([key,value]) => `<dt>${escape(key.replaceAll('_',' '))}</dt><dd>${escape(value === null ? 'Unknown' : String(value))}</dd>`).join('')}</dl>`;
             target.querySelector('#inspector-disconnect')?.addEventListener('click', () => { const peer = currentPeer(); if (peer) document.dispatchEvent(new CustomEvent('bpm:inspect-disconnect', { detail: { peer } })); });
@@ -136,13 +137,13 @@ export function create({ management, workspace, getPeer, document = globalThis.d
     /** @param {Event} event */
     const onWorkspace = event => {
         const detail = /** @type {CustomEvent<{section:string;context?:Selection}>} */(event).detail;
-        if (detail.section !== 'inspector') { generation++; requests.abort(); return; }
-        if (detail.context) { selection = detail.context; build(); void load(); }
+        if (detail.section !== 'inspector') { if(detail.section==='dashboard'&&pendingOrigin){document.dispatchEvent(new CustomEvent('bpm:restore-inspection-origin',{detail:{origin:pendingOrigin}}));pendingOrigin=null;} generation++; requests.abort(); return; }
+        if (detail.context) { selection = detail.context; pendingOrigin=selection.origin; build(); void load(); }
     };
     function onPeersUpdated() {
         if(!selection?.peer || workspace.getSection()!=='inspector')return;
         const peer=currentPeer();const ended = !peer;
-        if(peer&&selection.tab==='overview'){const details=host?.querySelector('.workspace-inspector-details');if(details){const html=renderPeerDetails(peer,{serviceFlags,connectionTypeLabels:connectionTypes}).html;if(details.innerHTML!==html)details.innerHTML=html;}}
+        if(peer&&selection.tab==='overview'){const details=host?.querySelector('.workspace-inspector-details');if(details){const html=renderPeerDetails(peer,{serviceFlags,connectionTypeLabels:connectionTypes,privateNetwork:peer.is_public===false}).html;if(details.innerHTML!==html)details.innerHTML=html;}}
         const status = host?.querySelector('#inspector-status'); if(status instanceof HTMLElement)status.hidden=!ended;
         const disconnect = host?.querySelector('#inspector-disconnect'); if(disconnect instanceof HTMLButtonElement)disconnect.disabled=ended;
     }
@@ -153,14 +154,14 @@ export function create({ management, workspace, getPeer, document = globalThis.d
     document.addEventListener('visibilitychange',onVisibility);
     document.addEventListener('bpm:peers-updated',onPeersUpdated);
     document.addEventListener('bpm:workspace-change', onWorkspace);
-    const unsubscribe = management.subscribe(next => { const lost = state.authenticated && !next.authenticated; state = next; if (lost) { generation++; requests.abort(); selection = null; host?.replaceChildren(); if(workspace.getSection()==='inspector')workspace.select('peers',{history:false}); } });
+    const unsubscribe = management.subscribe(next => { const lost = state.authenticated && !next.authenticated; state = next; if (lost) { generation++; requests.abort(); selection = null; pendingOrigin=null; host?.replaceChildren(); if(workspace.getSection()==='inspector')workspace.select('peers',{history:false}); } });
     return Object.freeze({
-        /** @param {{peer?:import('../types').Peer|null;connection?:Connection|null;origin?:string;tab?:string}} options */
+        /** @param {{peer?:import('../types').Peer|null;connection?:Connection|null;origin?:unknown;tab?:string}} options */
         open({ peer = null, connection = null, origin = 'peers', tab = 'overview' }) {
             const to = Math.floor(Date.now()/1000); selection = { peer, connection, origin, tab, from: to - 30*86400, to };
             workspace.select('inspector', { context: selection });
         },
-        clear() { generation++; requests.abort(); selection = null; host?.replaceChildren(); },
-        dispose() { generation++; requests.abort(); selection = null; host?.replaceChildren(); unsubscribe(); document.removeEventListener('visibilitychange',onVisibility); document.removeEventListener('bpm:peers-updated',onPeersUpdated); document.removeEventListener('bpm:workspace-change', onWorkspace); },
+        clear() { generation++; requests.abort(); selection = null; pendingOrigin=null; host?.replaceChildren(); },
+        dispose() { generation++; requests.abort(); selection = null; pendingOrigin=null; host?.replaceChildren(); unsubscribe(); document.removeEventListener('visibilitychange',onVisibility); document.removeEventListener('bpm:peers-updated',onPeersUpdated); document.removeEventListener('bpm:workspace-change', onWorkspace); },
     });
 }

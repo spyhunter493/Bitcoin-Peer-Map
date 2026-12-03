@@ -41,3 +41,10 @@ Owner: frontend agent; branch codex/operator-workspace-recovery. Read approved p
 - Four legacy feature suites passed serial Chromium: Policy, Monitoring, Saved views, Persistent authentication.
 - Both operator suites passed Chromium after final context/scope/preset fixes (3 tests, 0 failures; /tmp/bpm-operator-cases.log).
 - Remaining broad migration: old floating-peer-popup expectations in six peer helpers (frontend) and four map/performance helpers (root/delegate requested); inline Chain Tips/Dashboard interactions remain frontend. Recovery agent completed shared security GeoIP and fetched-request isolation helper edits.
+
+## Origin and broad regression checkpoint
+
+- app preserves the original map inspection origin object; inspector dispatches document `bpm:restore-inspection-origin` with `{origin}` on return to Dashboard, including browser Back. Root supplies map group restoration.
+- Live Overview values refresh only while the selected full identity still matches; private networks retain privacy presentation and shared service definitions. Notes controls/drafts are untouched by peer updates.
+- Six peer leaf helpers migrated to the full-page inspector. Initial focused harness: DOM/search/lifecycle passed; Views had an obsolete auto-focused-distribution close (fixed), Bandwidth initializer overwrote its later customization (fixed), Accuracy needs a visibility diagnostic after Back. Inline Chain Tips/peer inspector expectations migrated. New broad layout pass pending.
+- Source freeze for container build: app.js + inspector.js follow-up is ready; further work is test migration unless a real behavior defect is established.
