@@ -9,6 +9,11 @@ const endpoints = [
     '/api/history/events',
     '/api/history/trends',
     '/api/history/summary',
+    '/api/history/connections',
+    '/api/history/connection',
+    '/api/history/policy-outcomes',
+    '/api/history/policy-attempts',
+    '/api/history/markers',
     '/api/diagnostics',
     '/api/alerts',
     '/api/alerts/settings',
@@ -16,6 +21,7 @@ const endpoints = [
     '/api/saved-views'
 ];
 const writes = [
+    '/api/history/inspection',
     '/api/history/settings',
     '/api/alerts',
     '/api/alerts/settings',
@@ -100,7 +106,8 @@ test('new management routes enforce cookie Origin and revoke remembered authorit
     await fetch(base + '/api/admin/logout', { method: 'POST', headers: { Cookie: cookie, Origin: base } });
     for (const path of endpoints) {
         const r = await fetch(base + path, { headers: { Cookie: cookie } });
-        assert.equal(r.status, 401, path);
+        // The expanded route set can legitimately exhaust the failed-auth guard.
+        assert.ok([401, 429].includes(r.status), path);
         privateResponse(r);
     }
     const health = await fetch(base + '/healthz');

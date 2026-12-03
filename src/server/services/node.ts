@@ -9,6 +9,7 @@ import { parsePeerInfo, parseNetworkInfo, parseBlockchainInfo, parseBlockHeader,
 import { NodeMetrics } from './node-metrics.ts';
 import type { DashboardDetails, DashboardInfo, RecentBlock, RecentBlocks, ChainTip, ChainTips, NetworkSummary, NetworkScores, MempoolResponse, BlockchainResponse, ActionResponse, BansResponse } from '../api-types.ts';
 import { createFailureReporter, createLogger } from '../logging.ts';
+import { randomUUID } from 'node:crypto';
 
 type CachedBlock = Omit<RecentBlock, 'age_seconds'> & { previous_hash: string };
 const log = createLogger('node');
@@ -39,9 +40,9 @@ export class NodeService {
     private blockFailures = createFailureReporter(log);
     private networkFailures = createFailureReporter(log);
     private mempoolFailures = createFailureReporter(log);
-    private actionListeners=new Set<(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain')=>void>();
-    onAction(listener:(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain')=>void){this.actionListeners.add(listener);return()=>{this.actionListeners.delete(listener);};}
-    private action(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain'){for(const listener of this.actionListeners){try{listener(kind,address,peerId,outcome);}catch{/* Recording never changes an administrator action. */}}}
+    private actionListeners=new Set<(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain',actionId:string)=>void>();
+    onAction(listener:(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain',actionId:string)=>void){this.actionListeners.add(listener);return()=>{this.actionListeners.delete(listener);};}
+    private action(kind:string,address:string|null,peerId:number|null,outcome:'requested'|'succeeded'|'failed'|'uncertain',actionId:string){for(const listener of this.actionListeners){try{listener(kind,address,peerId,outcome,actionId);}catch{/* Recording never changes an administrator action. */}}}
     constructor(rpc: Rpc, connectivity: NodeService['connectivity'], geoDatabase: NodeService['geoDatabase'], autoUpdateEnabled: () => boolean, chain: BitcoinChain = 'main') {
         this.rpc = rpc; this.connectivity = connectivity; this.geoDatabase = geoDatabase; this.autoUpdateEnabled = autoUpdateEnabled;
         this.metrics = new NodeMetrics(rpc);
@@ -254,9 +255,10 @@ export class NodeService {
         } finally { source.cancel(); source.dispose(); metadata.cancel(); metadata.dispose(); total.cancel(); total.dispose(); }
     }
     private async recordAction(kind:string,address:string|null,id:number|null,work:()=>Promise<ActionResponse>):Promise<ActionResponse>{
-        this.action(kind,address,id,'requested');
-        try{const result=await work();this.action(kind,result.address??result.banned_ip??address,id,result.success?'succeeded':'failed');return result;}
-        catch(error){this.action(kind,address,id,error instanceof RpcTransportError?'uncertain':'failed');if(error instanceof RpcBusyError)throw error;return{success:false,error:errorMessage(error)};}
+        const actionId = randomUUID();
+        this.action(kind,address,id,'requested',actionId);
+        try{const result=await work();this.action(kind,result.address??result.banned_ip??address,id,result.success?'succeeded':'failed',actionId);return result;}
+        catch(error){this.action(kind,address,id,error instanceof RpcTransportError?'uncertain':'failed',actionId);if(error instanceof RpcBusyError)throw error;return{success:false,error:errorMessage(error)};}
     }
     async connect(address: string): Promise<ActionResponse> {
         return this.recordAction('connect',address,null,async()=>{const normalized=normalizePeerAddress(address,BITCOIN_NETWORKS[this.chain].default_peer_port);await this.rpc.call('addnode',[normalized,'onetry']);this.dashboardCache.invalidate();return{success:true,address:normalized};});

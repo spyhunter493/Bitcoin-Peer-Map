@@ -64,10 +64,6 @@ export class AppRuntime {
             rpc: this.rpc, refreshPeers: () => this.peers.refreshOnce(), signal: this.controller.signal,
             managementEnabled: Boolean(settings.admin_token), chain: settings.bitcoin_network,
         });
-        this.stopPolicyObservations = this.peers.onObservation((peers, observedAt) => {
-            if (peers === null) this.peerPolicy.failed();
-            else this.peerPolicy.observe(peers, observedAt);
-        });
         this.metrics = this.node.metrics;
         this.updates = new UpdateService(settings, this.controller.signal, fetch, this.outboundPolicy);
         this.operatorMetadata=new OperatorMetadataService(settings.data_dir,policyScope);
@@ -78,8 +74,12 @@ export class AppRuntime {
             policy:()=>this.peerPolicy.monitoringHealth(),metrics:()=>this.metrics.summary(),
         });
         this.stopMonitoringObservations=this.peers.onObservation((peers,time)=>this.monitoring.observe(peers,time));
-        this.stopMonitoringEvents=this.peerPolicy.onEvent(event=>this.monitoring.policyEvent(event));
-        this.stopMonitoringActions=this.node.onAction((kind,address,id,outcome)=>this.monitoring.action(kind,address,id,outcome));
+        this.stopPolicyObservations = this.peers.onObservation((peers, observedAt) => {
+            if (peers === null) this.peerPolicy.failed();
+            else this.peerPolicy.observe(peers, observedAt);
+        });
+        this.stopMonitoringEvents=this.peerPolicy.onAudit(event=>this.monitoring.policyAudit(event));
+        this.stopMonitoringActions=this.node.onAction((kind,address,id,outcome,actionId)=>this.monitoring.action(kind,address,id,outcome,actionId));
     }
     async start() {
         this.controller.signal.throwIfAborted();

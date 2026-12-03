@@ -118,6 +118,16 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         'GET /api/history/events':query=>monitoring().historyEvents(query),
         'GET /api/history/trends':query=>monitoring().historyTrends(query),
         'GET /api/history/summary':query=>monitoring().historySummary(query),
+        'POST /api/history/inspection':async(_query,req,_res,signal)=>{
+            const payload=await readJsonBody(req);signal.throwIfAborted();
+            const service=monitoring();if(!service.inspectConnection)throw new HttpError(503,'Inspection is unavailable.');
+            return service.inspectConnection(payload);
+        },
+        'GET /api/history/connections':query=>{const service=monitoring();if(!service.historyConnections)throw new HttpError(503,'History is unavailable.');return service.historyConnections(query);},
+        'GET /api/history/connection':query=>{const service=monitoring();if(!service.historyConnection)throw new HttpError(503,'History is unavailable.');return service.historyConnection(query);},
+        'GET /api/history/policy-outcomes':query=>{const service=monitoring();if(!service.policyOutcomes)throw new HttpError(503,'History is unavailable.');return service.policyOutcomes(query);},
+        'GET /api/history/policy-attempts':query=>{const service=monitoring();if(!service.policyAttempts)throw new HttpError(503,'History is unavailable.');return service.policyAttempts(query);},
+        'GET /api/history/markers':query=>{const service=monitoring();if(!service.historyMarkers)throw new HttpError(503,'History is unavailable.');return service.historyMarkers(query);},
         'GET /api/diagnostics':()=>monitoring().diagnostics(),
         'GET /api/alerts':()=>monitoring().alerts(),
         'POST /api/alerts':async(_query,req,_res,signal)=>{const payload=await readJsonBody(req);signal.throwIfAborted();return monitoring().acknowledge(payload,signal);},

@@ -8,6 +8,7 @@ import { parsePeerInfo, type PeerInfo } from '../../src/server/rpc-types.ts';
 import { HttpError } from '../../src/server/http.ts';
 import { RpcAuthenticationError, RpcError, RpcTransportError } from '../../src/server/rpc.ts';
 import { FakeRpc, deferred, flush, temporaryDirectory } from './helpers.ts';
+import type { PolicyAuditEvent } from '../../src/server/peer-policy/types.ts';
 
 const WALL = 1_800_000_000;
 
@@ -96,6 +97,47 @@ test('off does no policy observation, health RPC, refresh, or writes; snapshot i
     assert.equal(f.refreshes, 0);
     assert.deepEqual(f.coordinator.snapshot().peers, []);
     await f.coordinator.stop();
+});
+
+test('enriched audit links committed lifecycle events without changing the policy authority document', async t => {
+    const f = fixture(t), audits: PolicyAuditEvent[] = [];
+    f.coordinator.onAudit(audit => { assert.ok(f.store.snapshot().state.events.some(event => event.id === audit.event.id)); audits.push(audit); });
+    f.coordinator.onAudit(() => { throw new Error('optional history unavailable'); });
+    f.configure('preview'); await f.warm(); f.configure('automatic'); await f.step(60);
+    const attempt = f.store.snapshot().state.attempts[0];
+    const requests = audits.filter(audit => audit.action_id === attempt.id);
+    assert.deepEqual(requests.map(audit => audit.event.kind), ['requested', 'succeeded']);
+    assert.ok(requests.every(audit => audit.target?.id === attempt.peer_id));
+    assert.ok(f.store.snapshot().state.events.every(event => !Object.hasOwn(event, 'action_id')));
+    f.peers = f.peers.filter(item => item.id !== attempt.peer_id); await f.step();
+    assert.equal(audits.find(audit => audit.event.kind === 'departure_observed')!.action_id, attempt.id);
+    await f.coordinator.stop();
+});
+
+test('backup capture defers durable reconciliation while maintaining real Preview evidence', async t => {
+    const f = fixture(t); f.configure('preview'); await f.warm(); f.configure('automatic'); await f.step(60);
+    const dispatch = await f.coordinator.suspendDispatch(), capture = f.coordinator.beginCapture();
+    const before = f.store.snapshot();
+    f.peers = f.peers.filter(item => item.id !== 30); await f.step(20, false);
+    assert.deepEqual(f.store.snapshot(), before);
+    assert.equal(f.coordinator.snapshot().preview_remaining_seconds, 0);
+    capture(); dispatch();
+    assert.ok(f.store.snapshot().state.events.some(event => event.kind === 'departure_observed'));
+    assert.equal(f.coordinator.snapshot().preview_remaining_seconds, 0);
+    await f.coordinator.stop();
+});
+
+test('backup deadline stops waiting without cancelling an already-transmitted policy RPC', async t => {
+    const f = fixture(t); f.configure('preview'); await f.warm(); f.configure('automatic');
+    const response = deferred<unknown>(); f.rpc.values.disconnectnode = () => response.promise;
+    const pending = f.step(60);
+    for (let index = 0; index < 100 && !f.rpc.count('disconnectnode'); index++) await flush();
+    assert.equal(f.rpc.count('disconnectnode'), 1);
+    const controller = new AbortController(), paused = f.coordinator.suspendDispatch(controller.signal);
+    controller.abort(new Error('capture deadline')); await assert.rejects(paused, /capture deadline/);
+    assert.equal(f.store.snapshot().state.attempts[0].outcome, 'requested');
+    response.resolve(null); await pending;
+    assert.equal(f.store.snapshot().state.attempts[0].outcome, 'succeeded'); await f.coordinator.stop();
 });
 
 test('requires an authenticated Preview trial and does not count time spent off', async t => {
