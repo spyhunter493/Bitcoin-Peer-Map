@@ -556,6 +556,7 @@ function create(options = {}) {
         // [PRIVATE-NET] Update mini donut below public donut
         renderPnMiniDonut();
         renderer.invalidate();
+        document.dispatchEvent(new Event('bpm:peers-updated'));
     }
 
     // ═══════════════════════════════════════════════════════════
