@@ -17,7 +17,13 @@ completed earlier horizons remain valid, later unknown follow-up is censored.
 Missing pruned connection details are censored rather than labelled as legacy.
 All seven new regressions and the affected v2/store/load suites pass: **25 tests**,
 log `/tmp/bpm-monitoring-retention-review.log`. Server TypeScript also passes.
-Backend source is ready for root's final full validation and targeted re-review.
+Fix commit: `b972c41`. Final full backend validation passed **637 tests**, zero
+failures, on Node26.13 with `--test-concurrency=2` in61.6s; log
+`/tmp/bpm-operator-final-server.log`. JS unit suite passed **178 tests**
+(`/tmp/bpm-operator-final-js.log`); full browser/server TypeScript checks passed
+(`/tmp/bpm-operator-final-types.log`). Backend source is frozen and ready for
+root's independent targeted re-review of the retention fix and final release
+workflow. No additional broad checks are needed unless that review changes code.
 
 The core backend foundation is implemented and integrated in `dcd0fc4`. Focused monitoring/v2/HTTP/policy validation reached **62 tests passing**, and server TypeScript/API-generation checks passed at that checkpoint. Follow-up boundary/load tests then passed **60 tests**; the final metadata-continuity change passed **26 targeted v2/service/recorder tests**. The wider repository/browser suites remain root's integration work.
 
@@ -34,8 +40,8 @@ Server contracts in `src/server/monitoring/types.ts`, passive identity tracker `
 
 ## Immediate next steps
 
-1. Root may now integrate backup routes/admission/Geo/runtime wiring in `app.ts`, `runtime.ts`, OpenAPI and generated types. Backend agent retains monitoring/policy modules and backend tests; coordinate before touching those.
-2. Frontend agent owns fixture methods in `tests/fixtures/monitoring.ts` for the new routes. Inspection compares normalized empty/missing transport/session fields but does not grant an exact reference for incomplete identities.
+1. Root completed backup routes/admission/Geo/runtime wiring. Backend source/tests are frozen; root owns any final integration changes after targeted review.
+2. Frontend agent completed fixture methods in `tests/fixtures/monitoring.ts` for the new routes and owns any remaining workspace/browser adjustments. Inspection compares normalized empty/missing transport/session fields but does not grant an exact reference for incomplete identities.
 3. Boundary checks now cover non-aligned <=1000 chart buckets, unknown traffic, aggregated <=200 markers, cached operational stats/no request probes/no paths, maintenance/incident capture drain, direction-aware return evidence and metadata loss/restoration without invented departures. Existing v1 migration, reuse/gap/shared-host tests, absolute cursors, cohort censoring, audit isolation, capture preservation/deadline and retention-load tests pass.
 4. Root owns broader API/security/browser/container checks after integration. The generic API contract check temporarily encountered the in-progress backup fixture; root has since completed that integration. Core legacy numeric cursors remain; exact host filters safely normalize literal legacy addresses without guessing session/action links.
 5. Read-only real backup fence review found no new coherence hole. It identified an older slow-body revocation gap in node/config POST handlers; root fixed classification and post-body authority checks. New `management-revocation.test.ts` verifies seven partial-body routes and one admitted-action completion after revocation: all8 tests pass. Root fixed the old cache-header expectation and backup HTTP header type annotation; the latest server TypeScript check passes.
@@ -43,4 +49,4 @@ Server contracts in `src/server/monitoring/types.ts`, passive identity tracker `
 
 ## Runtime and validation
 
-Use Node26.13 at `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin` first in PATH. Logs: `/tmp/bpm-operator-backend-checkpoint.log` (62 tests), `/tmp/bpm-operator-backend-final-focused.log` (60), `/tmp/bpm-operator-backend-followup.log` (26). Type check/API passed at the first checkpoint; a later type run encountered root's then-in-progress backup HTTP test header typing, reported to root. No push, merge, release, deployment or production mutation is authorized for subagents.
+Use Node26.13 at `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin` first in PATH. Final authoritative local logs: `/tmp/bpm-operator-final-server.log` (637 passed), `/tmp/bpm-operator-final-js.log` (178 passed), `/tmp/bpm-operator-final-types.log` (passed). Focused review regressions: `/tmp/bpm-monitoring-retention-review.log` (25 passed). No push, merge, release, deployment or production mutation was performed by this workstream.
