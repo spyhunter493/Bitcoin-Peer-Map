@@ -30,6 +30,14 @@ Latest completion checkpoint:
 - Focused recovery/CLI/browser-pref/Docker-only shell helper tests now17/17 pass on Node26.13; server and frontend typechecks pass. Shell tests use a mocked Docker executable and invalid host Node path, and exercise successful verify/restore plus volume-name race protection.
 - `tests/test_container.js` extended with real API backup/download, packaged image verification/restore, wrong-scope/nonempty-target rejection, policyOff/budget state/0600/uid10001 checks, retained settings/history/notes/views/wallet/alert rules and complete source-volume fingerprint preservation. Only syntax checked so far: root is building the updated production image before its real container run. Do not claim that round trip passed yet.
 
+Production-image validation completed:
+
+- Root built `bitcoin-peer-map:test`, image `sha256:3ec36827792568060999639f99ec06f8e6fc81f30e5527fadab2c80ccbf36a55` from frozen application source `90ccd48`.
+- Full Node26.13 `npm run test:container` passed against that image: production entrypoint/security/persistence/health/recreation plus real app backup streaming and offline image CLI round trip, mounted-secret permission smoke, and the new real Docker-only helper Compose smoke.
+- `tests/deployment/recovery-helper-smoke.js` copies Compose/helper into a private isolated temporary project, uses a synthetic RPC server and unique source/restored volumes, refuses a running service, executes the actual shell helper for verify/restore, and then starts BPM through ordinary Compose with the restored volume. It proves Compose accepts helper-created volume labels, policy remainsOff, Keep/recording/notes persist, source file fingerprints remain unchanged and offline recovery makes no RPC calls.
+- All test-owned containers/volumes were removed; subsequent read-only Docker checks for `bpm-runtime-test-*` and `bpm-recovery-*` returned none. No production state, base Compose files, credentials or user backups were changed.
+- Map test migration checkpoint `0b5583c`: MapInput passed Chromium after using real pointer movement/visible row hover with the new event-driven renderer. MapGroups passed its strong live-group/ended-identity/Back/geometry/listener assertions; only a final opacity-based tooltip cleanup wait needed correction. The complete layout suite owns that final regression rerun.
+
 ## Ownership and current implementation
 
 Recovery agent owns new `src/server/backup/*`, `src/server/persistence-gate.ts`, recovery CLI/helper, new backup tests, browser display export/import utility, `src/static/js/workspace/recovery.js`, and this handoff. Existing runtime/app/policy/monitoring integration belongs to backend/root; coordinate before editing existing stores.

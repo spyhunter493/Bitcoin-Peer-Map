@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runMountedSecretsSmoke } from './deployment/mounted-secrets-smoke.js';
+import { runRecoveryHelperSmoke } from './deployment/recovery-helper-smoke.js';
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, copyFile, chmod, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -309,3 +310,4 @@ try {
     rpc.closeAllConnections(); await new Promise(resolve => rpc.close(resolve));
 }
 await runMountedSecretsSmoke({ image, platform });
+await runRecoveryHelperSmoke({ image, platform });
