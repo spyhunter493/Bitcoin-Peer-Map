@@ -99,7 +99,9 @@ The search clear button, or Escape in the search field, clears only the search.
 Click a column heading to cycle ascending, descending, and unsorted order.
 **Table Settings** (the peer-list gear) controls columns, transparency, and visible
 rows. Choices are saved in your browser. Existing customized tables keep their
-chosen columns after upgrades; enable new columns or choose **Defaults**.
+chosen columns after upgrades. New browsers start with **Essential columns**;
+choose **All columns** or individual fields to show more detail. These presets
+preserve saved custom column widths; **Defaults** resets the table settings.
 
 **Export** downloads every matching peer in the current sort order, including
 rows outside the visible table:
@@ -218,8 +220,9 @@ Bitcoin Knots uptime and P2P traffic from RPC. Totals count bytes since node
 startup; rates average successive samples. Rates are unavailable until two valid
 samples exist, including after an outage or node restart.
 
-The dashboard does not collect CPU, RAM, load, host uptime, or filesystem
-capacity. The four P2P rate/total map rows can be shown or hidden, with choices
+Monitoring Overview separately reports BPM process memory and BPM data-volume
+capacity. Remote Bitcoin host CPU, RAM, load, host uptime and filesystem capacity
+are not measured. The four P2P rate/total map rows can be shown or hidden, with choices
 saved in your browser. Zoom controls stay below visible statistics.
 
 ## Manage connections
@@ -311,8 +314,8 @@ Failed/stale peer observations, node restart, clock anomalies, or changed node
 scope require fresh evidence. A BPM restart restores the requested mode but
 Automatic waits for a new trial. Missing required RPC fields leave peers
 ineligible. Reasons appear in the panel instead of treating missing values as
-zero. Clicking the app background, using the close button, or pressing Escape
-closes the panel. Switching away from the browser or hiding the tab leaves it
+zero. Use primary navigation or Escape to leave the policy workspace.
+Switching away from the browser or hiding the tab leaves it
 open. When local management access is suspended, requests stop and private
 evidence clears until access is revalidated; form drafts remain. Session expiry
 and locking management also close the panel and clear its private contents.

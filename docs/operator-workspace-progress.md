@@ -23,16 +23,16 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 
 ## Completion checklist
 
-- [ ] 1. Unified peer inspector and related-activity navigation.
-- [ ] 2. Accurate detailed policy outcomes and bounded historical linkage.
-- [ ] 3. Full-page navigation, shared peer table, readability and safe context preservation.
-- [ ] 4. Accessible interactive charts, absolute ranges, bounded markers and coverage.
-- [ ] 5. Cached operational overview and recorder capacity/headroom.
-- [ ] 6. All/inbound/outbound diversity, semantic filters and exports.
-- [ ] 7. Coherent app backup, validated offline restore and browser display export/import.
-- [ ] 8. Event-driven idle/hidden/static rendering without duplicate loops.
-- [ ] Integrate API/OpenAPI/generated contracts and cross-feature lifecycle.
-- [ ] Focused backend/frontend/browser checks.
+- [x] 1. Unified peer inspector and related-activity navigation.
+- [x] 2. Accurate detailed policy outcomes and bounded historical linkage.
+- [x] 3. Full-page navigation, shared peer table, readability and safe context preservation.
+- [x] 4. Accessible interactive charts, absolute ranges, bounded markers and coverage.
+- [x] 5. Cached operational overview and recorder capacity/headroom.
+- [x] 6. All/inbound/outbound diversity, semantic filters and exports.
+- [x] 7. Coherent app backup, validated offline restore and browser display export/import.
+- [x] 8. Event-driven idle/hidden/static rendering without duplicate loops.
+- [x] Integrate API/OpenAPI/generated contracts and cross-feature lifecycle.
+- [x] Focused backend/frontend/browser checks.
 - [ ] Full normal CI-equivalent suites, production container and recovery round trip.
 - [ ] Short before/after performance measurements (no soak).
 - [ ] Documentation and final review.
@@ -49,6 +49,11 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Capture participant tests:4 passed (admitted nested outcomes, flush/reopen order, partial failure, import busy, cancellation).
 - Whole-tree frontend/server type checks passed at the integration checkpoint, `/tmp/bpm-operator-integration-types.log` (later edits still require final checks).
 - Wider app/API-contract/runtime/backup integration tests:62 passed,0 failed, `/tmp/bpm-operator-integration-focused.log`.
+- Frozen source backend637/637 and JS units178/178 pass; browser/server types, assets, JavaScript syntax and API generation checks pass. Logs `/tmp/bpm-operator-final-{server,js,types,assets,syntax,api}.log`.
+- Independent targeted review of history fixes b972c41 found no remaining actionable defects; independent retention/v2 rerun19/19 passed. Live rows/open intervals, every affected scope, overflow censoring/completed horizons and pruned-link classification were verified.
+- Latest root browser cases: large500-peer table/rendering passes (~21s), standalone distribution disposal passes (~2s); `/tmp/bpm-operator-large-final.log`, `/tmp/bpm-operator-disposal-final.log`.
+- Production image build succeeded; full `test:container` passed, including real backup/download/offline restore, source-volume fingerprints, mounted secrets and actual Docker-only helper verify/restore followed by normal Compose startup. Helper tests committed2c308d9; all temporary test volumes/containers were removed. Compose40/40 also passed.
+- Later peer-accuracy browser regression found the legacy popup selection side effect leaking into the new inspector: Back retained a one-peer map filter. Fixed7c567c9 by preserving dashboard selection/camera when opening a full-page inspector; legacy floating fallback is unchanged. Navigation10/10 and whole types pass. Final layout includes the updated500-peer prior-network-filter assertion.
 - Full backend run:630 tests,629 passed,1 failed on an old GeoIP500 expectation after broader private management handling. Full frontend units:177 tests,176 passed,1 failed on a legacy fixture with no distribution direction. Both corrected (sanitized503 management failure and defaultAll for absent direction); focused follow-up53/53 passed, `/tmp/bpm-operator-followup.log`. Final full reruns remain required after source freeze.
 - Performance preset + parked rendering browser checks passed Chromium and Firefox sequentially; explicit direction-control assertions added afterward and will be included in final browser runs.
 - Compose/deployment suite:40 passed, `/tmp/bpm-operator-compose.log`.
@@ -73,13 +78,14 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Map inspection origin now preserves the original clicked region and camera before selection clears it. Back resolves current live membership, including arrivals after every original peer left;9 navigation units pass. Recovery agent owns focused MapGroups/Input checks; root owns dashboard-performance and standalone distribution-lifecycle checks. Frontend owns remaining peer helpers and full layout registration.
 - Final ordering: finish/review backend pruning fixes; complete browser helper migrations; full backend/unit/types/API/assets/Compose/layout/security suites; production image and real backup/restore smoke; actual Docker-only helper/Compose fresh-volume startup; short same-harness performance comparison; docs/review/combined PR/required CI/merge/release. Production stays untouched.
 - Agents have been interrupted by usage limits; `res` continues this checklist. Never infer completion from files merely existing or a focused suite passing.
+- Latest resume: backend and container validation complete; frontend is diagnosing donut/table fitting at1638x728 and finishing old-helper migrations before full serial Chromium layout. Pending focused Firefox/WebKit four-case harness `/tmp/bpm-operator-cross-engine.mjs` is prepared and assigned to recovery agent after frontend releases the browser. Root then runs same-harness baseline/final short benchmark, updates docs/handoffs, and completes PR/CI/merge/release. No GitHub publication or production deployment yet.
 
 ## Active review findings to resolve before final validation
 
-Independent reviewer `operator_integration_review` reproduced three real backend boundary defects. Backend owner `fresh_policy_insights` is fixing them with focused regressions; do not merge/report final completion before that checkpoint:
+Independent reviewer `operator_integration_review` reproduced three real backend boundary defects. All three are fixed in b972c41, with25 affected regressions passing, followed by637 full backend checks. Independent reviewer `history_final_review` confirmed the fixes with19 focused passing checks:
 
 1. v2 global row/pressure pruning can delete old-sequence but still-active connection metadata; normal ticks update intervals only, so details may disappear until a transition.
 2. Cross-scope row deletion currently marks coverage loss only for the active scope, leaving other affected node scopes falsely complete. Mark every affected scope and review active interval preservation.
 3. Departed tracker eviction after4000 silently loses return detection while leaving its observation interval complete, allowing false no-return follow-up. Eviction must censor affected observation coverage honestly.
 
-Review/repro details are in the agents' messages; ask reviewer for exact tests if resuming. Root did not modify their owned monitoring files.
+Review/repro details are in the agents' messages and `tests/server/monitoring-retention-v2.test.ts`. Backend source is frozen; root did not modify its monitoring files.

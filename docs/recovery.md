@@ -40,7 +40,7 @@ grant access by itself.
 
 Use the helper from a checkout of the matching release, with Docker Compose
 configured for that BPM instance. It uses the configured image and runs recovery
-without networking. Keep the downloaded file outside the application volume.
+without contacting the node or external services. Keep the downloaded file outside the application volume.
 
 ```bash
 docker compose stop bpm
