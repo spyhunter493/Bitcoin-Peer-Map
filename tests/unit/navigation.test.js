@@ -3,7 +3,7 @@ import test from 'node:test';
 import { create as createDashboard } from '../../src/static/js/core/dashboard-state.js';
 import { create } from '../../src/static/js/map/navigation.js';
 
-function fixture({ popup = true, latitude = 0 } = {}) {
+function fixture({ popup = true, latitude = 0, preserveSelectionOnInspect = false } = {}) {
     const dashboard = createDashboard();
     let peers = [1, 2].map((id) => ({ id, network: 'ipv4', lat: latitude, lon: 0, as: 'AS1 Example' }));
     dashboard.replace(peers);
@@ -42,6 +42,7 @@ function fixture({ popup = true, latitude = 0 } = {}) {
         },
         renderTable: () => events.push('table'),
         highlightRow() {},
+        preserveSelectionOnInspect,
         openPeerDetail: (peer, source, ids, origin) => {
             opened.push({ id: peer.id, source, ids, origin });
             return popup;
@@ -140,6 +141,20 @@ test('returning from inspection restores the group location with current peer me
     assert.deepEqual([...f.dashboard.interaction.mapFilterPeerIds], [3, 4]);
     assert.deepEqual(f.dashboard.interaction.groupedNodes.map(node => node.peerId), [3, 4]);
     assert.deepEqual(f.target, { x: 0, y: 0, zoom: 1 });
+});
+
+test('full-page inspection preserves the dashboard camera and prior map filter', () => {
+    const f = fixture({ preserveSelectionOnInspect: true });
+    f.navigation.selectTablePeer(1);
+    assert.deepEqual(f.target, { x: 0, y: 0, zoom: 1 });
+    assert.equal(f.dashboard.interaction.mapFilterPeerIds, null);
+    assert.equal(f.opened[0].source, 'peerlist');
+    f.navigation.selectGroup(f.nodes, 600, 450);
+    f.navigation.selectGroupPeer(1, false);
+    assert.deepEqual([...f.dashboard.interaction.mapFilterPeerIds], [1, 2]);
+    assert.notEqual(f.dashboard.interaction.groupSelection, null);
+    assert.deepEqual(f.target, { x: 0, y: 0, zoom: 1 });
+    assert.deepEqual(f.opened[1].ids, [1, 2]);
 });
 
 test('table details open for a peer without a rendered map node', () => {

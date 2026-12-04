@@ -181,7 +181,7 @@ export default async function assertDashboardPerformance(browser) {
         assert.equal(await page.locator('.workspace-inspector-header code').textContent(), peers.find(peer => peer.id === 499).addr);
         await page.locator('#inspector-back').click();
         await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
-        assert.equal(await page.locator('#peer-tbody').getAttribute('data-peer-count'), '1', 'returning from inspection retains the selected peer filter');
+        assert.equal(await page.locator('#peer-tbody').getAttribute('data-peer-count'), '250', 'returning from inspection retains the prior network filter');
 
         // Exercise revealing an unmounted peer through the same viewport module
         // used by map/table cross-highlighting, without adding production test hooks.

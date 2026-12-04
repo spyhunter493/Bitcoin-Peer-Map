@@ -725,6 +725,7 @@ function create(options = {}) {
         tooltips: mapTooltips,
         renderTable: () => peerTable.renderPeerTable(),
         highlightRow: (peerId, scroll) => peerTable.highlightTableRow(peerId, scroll),
+        preserveSelectionOnInspect: Boolean(options.onInspectPeer),
         openPeerDetail: (peer, source, groupPeerIds, origin) => {
             if (options.onInspectPeer) { options.onInspectPeer(peer, origin || { source, groupPeerIds }); return true; }
             BPMDistribution.openPeerDetailPanel(peer, source, groupPeerIds);

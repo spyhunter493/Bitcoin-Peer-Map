@@ -96,6 +96,13 @@ export function create(options) {
             groupSelection: interaction.groupSelection ? structuredClone(interaction.groupSelection) : null,
             view: { ...options.view }, target: { ...options.target },
         };
+        if (options.preserveSelectionOnInspect) {
+            // A separate workspace keeps the dashboard context intact. Only
+            // the legacy floating detail view needs a focused map/table row.
+            hideTooltip();
+            options.openPeerDetail(peer, source, groupPeerIds, origin);
+            return true;
+        }
         clearMapDotFilter();
         interaction.mapFilterPeerIds = new Set([peerId]);
         options.renderTable();

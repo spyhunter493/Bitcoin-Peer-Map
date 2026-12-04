@@ -1000,6 +1000,7 @@ export interface MapNavigationOptions {
     renderTable(): void;
     highlightRow(peerId: number | null, scrollIntoView?: boolean): void;
     openPeerDetail(peer: Peer, source: string, groupPeerIds?: number[], origin?: MapInspectionOrigin): boolean;
+    preserveSelectionOnInspect?: boolean;
     closePeerPopup(): void;
     isPeerDetailActive(): boolean;
     onMapClick(): boolean;
