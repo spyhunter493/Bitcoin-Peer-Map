@@ -120,6 +120,15 @@ and are invalidated when the service restarts.
 
 ### Back up the volume
 
+For on-demand administrator downloads, use **Node tools → Backup & recovery**.
+The app coordinates saved-state writers, seals standalone SQLite snapshots, then
+resumes changes before packaging. See [backups and recovery](recovery.md) for the
+bounded capture, offline verification, fresh-volume restoration and browser
+display exports. Restoration forces policy Off while preserving saved budgets.
+
+The following stopped-service archive procedure remains available, including
+before an upgrade that changes the history schema:
+
 Stop the service to make a consistent SQLite backup. This uses the configured
 BPM image and volume, so it also works with a custom `BPM_DATA_VOLUME`:
 

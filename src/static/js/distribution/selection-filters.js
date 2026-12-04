@@ -185,7 +185,7 @@ export function create(options, getNavigation) {
                 .filter((segment) => !segment.isOthers)
                 .map((segment) => segment.asNumber),
         };
-        let scope = options.getDashboard().peers;
+        let scope = BPMDistributionData.scopeDirection(options.getDashboard().peers, options.state.direction);
         if (options.state.activeNetwork) scope = scope.filter((peer) => peer.network === options.state.activeNetwork);
         else if (options.state.selectedProvider)
             scope = BPMPeerFilters.resolve(
@@ -223,7 +223,7 @@ export function create(options, getNavigation) {
             if (options.state.activeNetwork) {
                 const result = options.getNetworkPanel().render({
                     panelElement: panelEl,
-                    peers: options.getDashboard().peers,
+                    peers: BPMDistributionData.scopeDirection(options.getDashboard().peers, options.state.direction),
                     segments: options.getSegments(),
                     networkKey: options.state.activeNetwork,
                     isRefresh: true,

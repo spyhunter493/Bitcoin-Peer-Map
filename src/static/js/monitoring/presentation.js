@@ -17,12 +17,12 @@ export function coverage(value) {
 export function eventRows(events) {
     return events.length ? events.map(event => `<article class="monitoring-event"><div><time>${escapeHtml(date(event.time))}</time>` +
         `<span>${escapeHtml(event.source)} · ${escapeHtml(event.kind.replaceAll('_', ' '))}</span></div>` +
-        `${event.address ? `<code>${escapeHtml(event.address)}</code>` : event.peer_id !== null ? `<code>Peer #${escapeHtml(event.peer_id)}</code>` : ''}<p>${escapeHtml(event.reason)}</p></article>`).join('')
+        `${event.address ? `<code>${escapeHtml(event.address)}</code>` : event.peer_id !== null ? `<code>Peer #${escapeHtml(event.peer_id)}</code>` : ''}<p>${escapeHtml(event.reason)}</p>${event.connection_id ? `<button type="button" class="dialog-btn" data-inspect-connection="${escapeHtml(event.connection_id)}">Inspect recorded connection</button>` : '<span class="monitoring-note">Connection linkage unavailable</span>'}</article>`).join('')
         : '<p class="monitoring-empty">No recorded events match this period and these filters.</p>';
 }
 /** A bounded SVG keeps plots independent of external chart services.
  * Null samples and missing intervals break lines rather than inventing traffic.
- * @param {{time:number;first:number|null;second:number|null}[]} samples
+ * @param {{time:number;first:number|null;second:number|null;partial?:boolean}[]} samples
  * @param {{title:string;first:string;second:string;traffic?:boolean}} options */
 export function chart(samples, options) {
     if (!samples.length) return `<section class="monitoring-chart"><h3>${escapeHtml(options.title)}</h3><p>No recorded samples in this period.</p></section>`;
@@ -40,8 +40,8 @@ export function chart(samples, options) {
             if (value === null || !Number.isFinite(value) || value < 0) { connected = false; return ''; }
             const x = 45 + (point.time - start) / Math.max(1, end - start) * 650;
             const y = 155 - value / top * 135;
-            const command = connected && point.time - previousTime <= interval * 1.5 ? 'L' : 'M';
-            connected = true; previousTime = point.time;
+            const command = connected && !point.partial && point.time - previousTime <= interval * 1.5 ? 'L' : 'M';
+            connected = !point.partial; previousTime = point.time;
             return `${command}${x.toFixed(2)},${y.toFixed(2)}`;
         }).join(' ');
     }

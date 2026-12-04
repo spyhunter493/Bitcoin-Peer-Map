@@ -22,6 +22,9 @@ import { setSecurityHeaders } from './security.ts';
 import { createBrowserSessions } from './browser-sessions.ts';
 import type { MonitoringApi } from './monitoring/types.ts';
 import type { OperatorMetadataService } from './operator-metadata.ts';
+import type { BackupService } from './backup/service.ts';
+import type { PersistenceGate } from './persistence-gate.ts';
+import { pipeline } from 'node:stream/promises';
 
 const log = createLogger('http');
 
@@ -44,6 +47,8 @@ export interface ApplicationRuntime {
     peerPolicy: Pick<AppRuntime['peerPolicy'], 'snapshot' | 'status' | 'configure'>;
     monitoring?:MonitoringApi;
     operatorMetadata?:Pick<OperatorMetadataService,'annotations'|'setAnnotations'|'savedViews'|'setSavedViews'>;
+    backups?: Pick<BackupService, 'start'|'status'|'download'|'remove'>;
+    persistenceGate?: Pick<PersistenceGate, 'run'>;
 }
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.html': 'text/html' };
@@ -78,9 +83,27 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
     const requireViewer = createViewingAuthentication(settings.view_token, settings.admin_token, settings.trusted_proxies, sessions.hasViewer);
     const monitoring=()=>{if(!runtime.monitoring)throw new HttpError(503,'Monitoring is unavailable.','monitoring_unavailable');return runtime.monitoring;};
     const metadata=()=>{if(!runtime.operatorMetadata)throw new HttpError(503,'Operator preferences are unavailable.','operator_metadata_unavailable');return runtime.operatorMetadata;};
+    const backups=()=>{if(!runtime.backups)throw new HttpError(503,'Application backups are unavailable.','backup_unavailable');return runtime.backups;};
+    const backupId = (value: unknown) => {
+        if (typeof value !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)) throw new HttpError(422,'A valid backup ID is required.','backup_invalid');
+        return value;
+    };
 
     const routes: Record<string, RouteHandler> = {
         'GET /healthz': () => ({ status: 'ok' }),
+        'GET /api/backups': query => { if (query.size) throw new HttpError(422,'Backup status accepts no query parameters.','backup_invalid'); return backups().status(); },
+        'POST /api/backups': async (_query, req, _res, signal) => {
+            const payload = await readJsonBody(req); signal.throwIfAborted();
+            if (Object.keys(payload).length) throw new HttpError(422,'Backup creation accepts an empty object.','backup_invalid');
+            // The job has its own lifetime. Finishing this accepted HTTP
+            // response must not cancel the subsequently captured snapshot.
+            return backups().start();
+        },
+        'POST /api/backups/delete': async (_query, req, _res, signal) => {
+            const payload = await readJsonBody(req); signal.throwIfAborted();
+            if (Object.keys(payload).length !== 1) throw new HttpError(422,'Only a backup ID is accepted.','backup_invalid');
+            await backups().remove(backupId(payload.id)); return { success: true as const };
+        },
         'GET /api/access': (_query, req, res) => {
             privateViewingResponse(res);
             const managementLifetime = sessions.remainingSeconds(req, 'admin');
@@ -118,6 +141,16 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         'GET /api/history/events':query=>monitoring().historyEvents(query),
         'GET /api/history/trends':query=>monitoring().historyTrends(query),
         'GET /api/history/summary':query=>monitoring().historySummary(query),
+        'POST /api/history/inspection':async(_query,req,_res,signal)=>{
+            const payload=await readJsonBody(req);signal.throwIfAborted();
+            const service=monitoring();if(!service.inspectConnection)throw new HttpError(503,'Inspection is unavailable.');
+            return service.inspectConnection(payload);
+        },
+        'GET /api/history/connections':query=>{const service=monitoring();if(!service.historyConnections)throw new HttpError(503,'History is unavailable.');return service.historyConnections(query);},
+        'GET /api/history/connection':query=>{const service=monitoring();if(!service.historyConnection)throw new HttpError(503,'History is unavailable.');return service.historyConnection(query);},
+        'GET /api/history/policy-outcomes':query=>{const service=monitoring();if(!service.policyOutcomes)throw new HttpError(503,'History is unavailable.');return service.policyOutcomes(query);},
+        'GET /api/history/policy-attempts':query=>{const service=monitoring();if(!service.policyAttempts)throw new HttpError(503,'History is unavailable.');return service.policyAttempts(query);},
+        'GET /api/history/markers':query=>{const service=monitoring();if(!service.historyMarkers)throw new HttpError(503,'History is unavailable.');return service.historyMarkers(query);},
         'GET /api/diagnostics':()=>monitoring().diagnostics(),
         'GET /api/alerts':()=>monitoring().alerts(),
         'POST /api/alerts':async(_query,req,_res,signal)=>{const payload=await readJsonBody(req);signal.throwIfAborted();return monitoring().acknowledge(payload,signal);},
@@ -139,15 +172,15 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         },
         'GET /api/chain-tips': (_query, _req, _res, signal) => runtime.node.chainTips(signal),
         'GET /api/bans': (_query, _req, _res, signal) => runtime.node.bans(signal),
-        'POST /api/peer/connect': async (_query, req) => runtime.node.connect(parseAddress(await readJsonBody(req))),
-        'POST /api/peer/disconnect': async (_query, req) => runtime.node.disconnect(parsePeerId(await readJsonBody(req))),
-        'POST /api/peer/ban': async (_query, req) => runtime.node.ban(parsePeerId(await readJsonBody(req))),
-        'POST /api/peer/unban': async (_query, req) => runtime.node.unban(parseAddress(await readJsonBody(req))),
+        'POST /api/peer/connect': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.connect(parseAddress(body)); },
+        'POST /api/peer/disconnect': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.disconnect(parsePeerId(body)); },
+        'POST /api/peer/ban': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.ban(parsePeerId(body)); },
+        'POST /api/peer/unban': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); return runtime.node.unban(parseAddress(body)); },
         'POST /api/bans/clear': () => runtime.node.clearBans(),
         'GET /api/connectivity': () => runtime.connectivity.snapshot(),
         'POST /api/connectivity/api-prompt-ack': () => { runtime.connectivity.acknowledgePrompt(); return { success: true }; },
-        'POST /api/geodb/db-only': async (_query, req) => { const disabled = runtime.setGeoipDbOnly(parseEnabled(await readJsonBody(req))); return { success: true, geo_db_only_mode: disabled, message: disabled ? 'API lookup disabled. To re-enable, return to this menu.' : 'API lookup re-enabled.' }; },
-        'POST /api/geodb/auto-update': async (_query, req) => { const enabled = runtime.setGeoipAutoUpdate(parseEnabled(await readJsonBody(req))); return { success: true, auto_update: enabled, message: enabled ? 'Auto-update enabled' : 'Auto-update disabled' }; },
+        'POST /api/geodb/db-only': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); const disabled = runtime.setGeoipDbOnly(parseEnabled(body)); return { success: true, geo_db_only_mode: disabled, message: disabled ? 'API lookup disabled. To re-enable, return to this menu.' : 'API lookup re-enabled.' }; },
+        'POST /api/geodb/auto-update': async (_query, req, _res, signal) => { const body = await readJsonBody(req); signal.throwIfAborted(); const enabled = runtime.setGeoipAutoUpdate(parseEnabled(body)); return { success: true, auto_update: enabled, message: enabled ? 'Auto-update enabled' : 'Auto-update disabled' }; },
         'POST /api/geodb/toggle-db-only': () => { throw new HttpError(410, 'This toggle endpoint has been retired. Reload the dashboard or use POST /api/geodb/db-only with {"enabled": boolean}.', 'endpoint_retired'); },
         'POST /api/geodb/toggle-auto-update': () => { throw new HttpError(410, 'This toggle endpoint has been retired. Reload the dashboard or use POST /api/geodb/auto-update with {"enabled": boolean}.', 'endpoint_retired'); },
         'POST /api/geodb/update': () => runtime.geoDatabase.update(),
@@ -163,8 +196,9 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
             repository: { github: GITHUB_REPOSITORY, url: repositoryUrl }, data: { data_dir: settings.data_dir },
         }),
         'GET /api/config/outbound': () => runtime.outbound.snapshot(),
-        'POST /api/config/outbound': async (_query, req) => {
+        'POST /api/config/outbound': async (_query, req, _res, signal) => {
             const payload = await readJsonBody(req);
+            signal.throwIfAborted();
             if (Object.keys(payload).some(key => !['preference', 'enabled'].includes(key))) {
                 throw new HttpError(422, 'body may contain only preference and enabled');
             }
@@ -188,8 +222,10 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
         try {
             const url = new URL(req.url || '/', 'http://localhost');
             const method = req.method === 'HEAD' ? 'GET' : req.method;
+            const sessionPath = ['/api/view/verify','/api/admin/verify','/api/view/logout','/api/admin/logout'].includes(url.pathname);
             policyRequest = url.pathname === '/api/peer-policy' || url.pathname === '/api/peer-policy/status';
-            managementRequest = url.pathname === '/api/wallets' || url.pathname.startsWith('/api/wallets/') || policyRequest || url.pathname.startsWith('/api/peer-policy/') || url.pathname==='/api/saved-views' || url.pathname.startsWith('/api/history/') || url.pathname==='/api/diagnostics' || url.pathname==='/api/alerts' || url.pathname.startsWith('/api/alerts/');
+            managementRequest = url.pathname === '/api/wallets' || url.pathname.startsWith('/api/wallets/') || policyRequest || url.pathname.startsWith('/api/peer-policy/') || url.pathname==='/api/saved-views' || url.pathname.startsWith('/api/history/') || url.pathname==='/api/diagnostics' || url.pathname==='/api/alerts' || url.pathname.startsWith('/api/alerts/') || url.pathname==='/api/backups' || url.pathname.startsWith('/api/backups/');
+            managementRequest ||= method === 'POST' && url.pathname.startsWith('/api/') && !sessionPath;
             const credentialBearing = req.headers.authorization !== undefined || sessions.hasCredentials(req);
             const logout = ['/api/view/logout', '/api/admin/logout'].includes(url.pathname);
             const rememberedLogin = ['/api/view/verify', '/api/admin/verify'].includes(url.pathname) && req.headers['x-bpm-remember'] === '1';
@@ -235,6 +271,22 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
                 if (!credentialBearing && req.headers['if-none-match'] === etag) { res.writeHead(304); res.end(); return; }
                 await sendResponse(req, res, bytes, 200, mime[extname(path)] || 'application/octet-stream'); return;
             }
+            if (method === 'GET' && url.pathname === '/api/backups/download') {
+                if (url.searchParams.size !== 1 || url.searchParams.getAll('id').length !== 1) throw new HttpError(422,'Only a backup ID is accepted.','backup_invalid');
+                const id = backupId(url.searchParams.get('id'));
+                const job = backups().status();
+                if (!job || job.id !== id || job.state !== 'ready' || job.bytes === null) throw new HttpError(404,'Backup is not available.','backup_missing');
+                managementRevocation.signal.throwIfAborted(); requireAdmin(req, res);
+                privateViewingResponse(res);
+                res.setHeader('Content-Type','application/octet-stream'); res.setHeader('Content-Length',job.bytes);
+                res.setHeader('Content-Disposition',`attachment; filename="bpm-${id}.bpmbackup"`);
+                if (req.method === 'HEAD') { res.writeHead(200); res.end(); return; }
+                const artifact = backups().download(id);
+                streams.add(res);
+                try { await pipeline(artifact.stream, res, { signal: AbortSignal.any([controller.signal,managementRevocation.signal]) }); }
+                finally { streams.delete(res); artifact.release(); artifact.stream.destroy(); }
+                return;
+            }
             if (method === 'GET' && url.pathname === '/api/stream/system') {
                 res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': credentialBearing || settings.view_mode !== 'public' ? 'private, no-store' : 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
                 if (req.method === 'HEAD') { res.end(); return; }
@@ -270,7 +322,14 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
                 else requireAdmin(req, res, !rememberedLogin);
             }
             if (managementRequest) managementRevocation.signal.throwIfAborted();
-            const result = await route(url.searchParams, req, res, managementRequest ? AbortSignal.any([controller.signal, managementRevocation.signal]) : controller.signal);
+            const operation = () => {
+                controller.signal.throwIfAborted();
+                if (managementRequest) managementRevocation.signal.throwIfAborted();
+                return route(url.searchParams, req, res, managementRequest ? AbortSignal.any([controller.signal, managementRevocation.signal]) : controller.signal);
+            };
+            const durableMutation = method === 'POST' && url.pathname.startsWith('/api/') && !logout && !rememberedLogin &&
+                !['/api/view/verify','/api/admin/verify','/api/history/inspection','/api/backups','/api/backups/delete'].includes(url.pathname);
+            const result = durableMutation && runtime.persistenceGate ? await runtime.persistenceGate.run(operation) : await operation();
             if (managementRequest) {
                 managementRevocation.signal.throwIfAborted();
                 requireAdmin(req, res);
@@ -293,9 +352,13 @@ export function createApplication(settings: Settings, runtime: ApplicationRuntim
                 return;
             }
             if (managementRequest && !(error instanceof HttpError)) {
-                await sendResponse(req, res, policyRequest
+                const path = (req.url || '/').split('?')[0];
+                const failure = policyRequest
                     ? { detail: 'Inbound policy is unavailable. Check its saved settings and file permissions.', code: 'peer_policy_unavailable' }
-                    : { detail: 'Wallet data is unavailable. Check the node wallet RPC permissions and saved wallet settings.', code: 'wallet_unavailable' }, 503);
+                    : path.startsWith('/api/wallets')
+                        ? { detail: 'Wallet data is unavailable. Check the node wallet RPC permissions and saved wallet settings.', code: 'wallet_unavailable' }
+                        : { detail: 'The management request could not be completed. Check saved settings and storage, then retry.', code: 'management_unavailable' };
+                await sendResponse(req, res, failure, 503);
                 return;
             }
             if (!(error instanceof HttpError)) log.error(`Request failed (${req.method} ${(req.url || '/').split('?')[0]}): ${errorMessage(error)}`);

@@ -65,7 +65,8 @@ export default async function assertGeoIPSettings(browser, baseUrl) {
 
     async function openSettings() {
         await page.waitForFunction(() => document.getElementById('mo-status')?.textContent === 'Synced');
-        await page.locator('#btn-geoip-db-peer').click();
+        await page.locator('#workspace-nav [data-workspace="tools"]').click();
+        await page.locator('[data-node-tool="geoip"]').click();
         await page.locator('#geodb-dbonly-toggle').waitFor({ state: 'attached' });
     }
 
@@ -75,12 +76,13 @@ export default async function assertGeoIPSettings(browser, baseUrl) {
         assert.match(await page.locator('#geodb-provider-health').textContent(), /healthy/);
         assert.match(await page.locator('#geodb-provider-health').textContent(), /Last success/);
         assert.notEqual(await page.locator('#mo-status-msg').textContent(), 'Offline', 'Google probe failure does not hide healthy GeoIP');
-        assert.equal(await page.locator('#geodb-modal [role="dialog"]').getAttribute('aria-modal'), 'true');
-        assert.equal(await page.evaluate(() => document.activeElement?.id), 'geodb-modal-close');
+        assert.equal(await page.locator('#geodb-modal').getAttribute('class'), 'workspace-surface');
+        assert.equal(await page.locator('#geodb-modal [role="dialog"]').count(), 0);
+        await page.waitForFunction(() => document.activeElement?.id === 'workspace-tools-heading');
         assert.match(await page.locator('#geodb-modal-body').textContent(), /\/var\/lib\/bitcoin-peer-map\/geo.db/);
         await page.keyboard.press('Escape');
         await page.waitForSelector('#geodb-modal', { state: 'detached' });
-        assert.equal(await page.evaluate(() => document.activeElement?.id), 'btn-geoip-db-peer');
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
         await openSettings();
         assert.match(await page.locator('#geodb-modal-body').textContent(), /unencrypted HTTP/);
         assert.match(await page.locator('#geodb-modal-body').textContent(), /survives restarts/);
@@ -143,7 +145,8 @@ export default async function assertGeoIPSettings(browser, baseUrl) {
         assert.deepEqual(requestedSettings, [['db-only', true], ['db-only', true], ['db-only', false], ['auto-update', false], ['auto-update', true]]);
 
         // The recovery action sets database-only mode even if another tab changed it.
-        await page.locator('#geodb-modal-close').click();
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#geodb-modal', { state: 'detached' });
         dbOnly = false;
         showApiDown = true;
         await page.reload({ waitUntil: 'domcontentloaded' });

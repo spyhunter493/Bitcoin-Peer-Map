@@ -91,12 +91,24 @@ export function create(options) {
         const node = nodeFor(peerId),
             peer = options.getPeer(peerId);
         if (!peer) return false;
+        const origin = {
+            source, groupPeerIds,
+            groupSelection: interaction.groupSelection ? structuredClone(interaction.groupSelection) : null,
+            view: { ...options.view }, target: { ...options.target },
+        };
+        if (options.preserveSelectionOnInspect) {
+            // A separate workspace keeps the dashboard context intact. Only
+            // the legacy floating detail view needs a focused map/table row.
+            hideTooltip();
+            options.openPeerDetail(peer, source, groupPeerIds, origin);
+            return true;
+        }
         clearMapDotFilter();
         interaction.mapFilterPeerIds = new Set([peerId]);
         options.renderTable();
         if (source === 'map-group') hideTooltip();
         // The popup changes focused-mode layout, so open it before measuring the camera target.
-        const opened = options.openPeerDetail(peer, source, groupPeerIds);
+        const opened = options.openPeerDetail(peer, source, groupPeerIds, origin);
         if (node) framePeer(node, !opened);
         if (source === 'peerlist' || !options.isPanelCollapsed()) options.highlightRow(peerId, true);
         return true;
@@ -205,6 +217,24 @@ export function create(options) {
         interaction.mapFilterPeerIds = new Set(group.map((node) => node.peerId));
         options.tooltips.refreshGroup(group, selection.mx, selection.my, selection.privateGroup);
     }
+    /** Restore the observed map location, resolving its membership from the current snapshot.
+     * @param {unknown} value */
+    function restoreInspectionOrigin(value) {
+        if (!value || typeof value !== 'object') return;
+        const origin = /** @type {Partial<import('../types').MapInspectionOrigin>} */ (value);
+        if (origin.source !== 'map-group' || !origin.groupSelection || !origin.view || !origin.target) return;
+        hideTooltip();
+        interaction.highlightedPeerId = null;
+        options.highlightRow(null);
+        Object.assign(options.view, origin.view);
+        Object.assign(options.target, origin.target);
+        interaction.groupSelection = structuredClone(origin.groupSelection);
+        reconcile();
+        const group = interaction.groupedNodes || [];
+        if (!group.length) { closeGroup(); return; }
+        const selection = interaction.groupSelection;
+        selectGroup(group, selection.mx, selection.my, selection.privateGroup);
+    }
     /** @param {number} peerId */
     function zoomToPeerOnly(peerId) {
         const node = nodeFor(peerId),
@@ -266,6 +296,7 @@ export function create(options) {
         backFromTooltip,
         clickMap,
         reconcile,
+        restoreInspectionOrigin,
         zoomToPeer,
         zoomToPeerOnly,
         resetMapZoom,

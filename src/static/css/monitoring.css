@@ -43,3 +43,21 @@
     .monitoring-diagnostic-row { flex-wrap: wrap; gap: 5px; }
     .monitoring-diagnostic-row span:last-child { text-align: left; }
 }
+
+.monitoring-chart svg[tabindex] { touch-action: pan-y; cursor: crosshair; }
+.monitoring-chart-cursor { stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 3 3; fill: none; pointer-events: none; }
+.monitoring-chart-selection { fill: var(--accent); opacity: .1; pointer-events: none; }
+.monitoring-marker { opacity: .18; fill: var(--accent); }
+.monitoring-marker-gap { fill: var(--err); }
+.monitoring-marker-alert { fill: var(--warn); }
+.monitoring-chart-readout { min-height: 3em; font: 12px/1.6 var(--font-data); overflow-wrap: anywhere; }
+.monitoring-result-table { border-collapse: collapse; width: 100%; margin: 16px 0; }
+.monitoring-result-table th, .monitoring-result-table td { padding: 9px; text-align: left; border-bottom: 1px solid var(--text-dim); }
+.monitoring-result-table caption { text-align: left; font-weight: 600; margin-bottom: 10px; }
+.monitoring-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px),1fr)); gap: 16px; margin: 16px 0; }
+.monitoring-health-card { padding: 18px; background: var(--bg-deep); border: 1px solid var(--text-dim); border-radius: var(--radius); }
+.monitoring-health-card h2 { font-size: 16px; margin: 0 0 10px; }
+.monitoring-health-card[data-state="degraded"], .monitoring-health-card[data-state="unavailable"] { border-color: var(--warn); }
+.monitoring-health-card p { font-size: 13px; line-height: 1.6; margin: 8px 0; }
+.monitoring-health-card strong { font-family: var(--font-data); }
+@media (max-width:600px) { .monitoring-result-table { display:block; overflow:auto; } }

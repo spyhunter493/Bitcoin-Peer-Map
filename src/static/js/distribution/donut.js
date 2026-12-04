@@ -421,6 +421,7 @@ function buildInsightHtml(type, data) {
  * @param {import('../types').DonutOptions} options
  */
 function create(options) {
+    let visible = true;
     const state = options.state;
     const config = Object.assign(
         {
@@ -472,7 +473,7 @@ function create(options) {
     }
 
     function renderDonut() {
-        if (!elements.svg) return;
+        if (!elements.svg || !visible) return;
         const view = options.getView();
         elements.svg.innerHTML = buildDonutSvg(
             Object.assign({}, config, {
@@ -521,7 +522,7 @@ function create(options) {
             return;
         }
         clearAnimationHandles();
-        if (!performancePolicy.getState().heavyEffects) {
+        if (!visible || !performancePolicy.getState().heavyEffects) {
             animation = { state: 'expanded', target: provider, progress: 1, startedAt: 0 };
             renderDonut();
             return;
@@ -545,7 +546,7 @@ function create(options) {
 
     function animateRevert() {
         clearAnimationHandles();
-        if (!performancePolicy.getState().heavyEffects) {
+        if (!visible || !performancePolicy.getState().heavyEffects) {
             animation = { state: 'idle', target: null, progress: 0, startedAt: 0 };
             renderDonut();
             return;
@@ -1002,6 +1003,16 @@ function create(options) {
         animateExpand,
         animateRevert,
         stopAnimation,
+        /** @param {boolean} value */
+        setVisible(value) {
+            if (visible === value) return;
+            visible = value;
+            if (!visible) {
+                clearAnimationHandles();
+                if (animation.state === 'expanding') { animation.state = 'expanded'; animation.progress = 1; }
+                else if (animation.state === 'reverting') animation = { state: 'idle', target: null, progress: 0, startedAt: 0 };
+            } else renderDonut();
+        },
         dispose,
         getAnimationState: () => animation.state,
         getAnimationTarget: () => animation.target,

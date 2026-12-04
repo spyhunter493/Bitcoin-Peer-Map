@@ -4,7 +4,7 @@ import type { paths } from '../shared/api.generated.d.ts';
 export type RouteHandler<Result = unknown> = (
     query: URLSearchParams, request: IncomingMessage, response: ServerResponse, signal: AbortSignal,
 ) => Result | Promise<Result>;
-type JsonPath = Exclude<keyof paths, '/' | '/api/stream/system'>;
+type JsonPath = Exclude<keyof paths, '/' | '/api/stream/system' | '/api/backups/download'>;
 type RouteKey = {
     [Path in JsonPath]: {
         [Method in 'get' | 'post']: undefined extends paths[Path][Method] ? never : `${Uppercase<Method>} ${Path}`;

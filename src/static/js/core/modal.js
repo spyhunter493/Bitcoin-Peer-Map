@@ -3,6 +3,14 @@ import { query, queryAll, required } from './dom.js';
 /** Modal order and remembered focus belong to the owning document.
  * @type {WeakMap<Document, {stack: import('../types').ModalController[]; focus: WeakMap<import('../types').ModalController, HTMLElement>}>} */
 const documentStates = new WeakMap();
+/** Optional full-page surfaces for long operator panels; confirmations keep the modal stack.
+ * @type {WeakMap<Document,(options:import('../types').ModalOptions)=>import('../types').ModalController|null>} */
+const surfaceProviders = new WeakMap();
+/** @param {Document} document @param {(options:import('../types').ModalOptions)=>import('../types').ModalController|null} provider */
+export function registerSurfaceProvider(document, provider) {
+    surfaceProviders.set(document, provider);
+    return () => { if (surfaceProviders.get(document) === provider) surfaceProviders.delete(document); };
+}
 const FOCUSABLE_SELECTOR = [
     'a[href]',
     'button:not([disabled])',
@@ -99,6 +107,8 @@ function summaryItem(label, value, title) {
  */
 function open(options) {
     const document = options.document || globalThis.document;
+    const surface = surfaceProviders.get(document)?.(options);
+    if (surface) return surface;
     const clock = document.defaultView || globalThis;
     let state = documentStates.get(document);
     if (!state) {

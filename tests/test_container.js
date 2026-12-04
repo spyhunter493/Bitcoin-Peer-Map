@@ -6,6 +6,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runMountedSecretsSmoke } from './deployment/mounted-secrets-smoke.js';
+import { runRecoveryHelperSmoke } from './deployment/recovery-helper-smoke.js';
+import { createWriteStream } from 'node:fs';
+import { mkdtemp, copyFile, chmod, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createHash } from 'node:crypto';
 
 const execute = promisify(execFile);
 const docker = async (...args) => {
@@ -18,6 +26,8 @@ if (platform && !['linux/amd64', 'linux/arm64'].includes(platform)) throw new Er
 const platformArgs = platform ? ['--platform', platform] : [];
 const name = `bpm-runtime-test-${process.pid}`;
 const volume = `${name}-data`;
+const recoveryVolume = `${name}-recovered`;
+const recoveryDirectory = await mkdtemp(join(tmpdir(), 'bpm-container-recovery-'));
 const values = {
     getnetworkinfo: { connections: 1, subversion: '/Satoshi:30/', networks: [], localaddresses: [] },
     getblockchaininfo: { chain: 'main', blocks: 100, bestblockhash: 'block-100' },
@@ -46,9 +56,9 @@ const get = async (path, method = 'GET', body) => {
     const response = await fetch(base + path, { method, headers, ...(method === 'POST' ? { body: body === undefined ? undefined : JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5000) });
     assert.equal(response.status, 200, path); return response.json();
 };
-async function start() {
+async function start(dataVolume = volume) {
     await docker('run', ...platformArgs, '-d', '--name', name, '--network', 'host', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-        '--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', '-v', `${volume}:/var/lib/bitcoin-peer-map`,
+        '--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', '-v', `${dataVolume}:/var/lib/bitcoin-peer-map`,
         '-e', 'BITCOIN_RPC_HOST=127.0.0.1', '-e', `BITCOIN_RPC_PORT=${rpcPort}`, '-e', 'BITCOIN_RPC_USER=test', '-e', 'BITCOIN_RPC_PASSWORD=test',
         '-e', `BPM_ADMIN_TOKEN=${adminToken}`,
         '-e', `BPM_VIEW_TOKEN=${viewToken}`,
@@ -73,6 +83,70 @@ async function stop() {
     assert.match(logs, /INFO \[shutdown\] Bitcoin Peer Map stopped/);
     assert.equal(logs.includes('DEBUG ['), false, 'default logging excludes routine RPC diagnostics');
     await docker('rm', name);
+}
+async function volumeFingerprint(dataVolume) {
+    return JSON.parse(await docker('run', ...platformArgs, '--rm', '--network', 'none', '-v', `${dataVolume}:/var/lib/bitcoin-peer-map:ro`, image, 'node', '--input-type=module', '-e', `
+        import {readFileSync} from 'node:fs'; import {createHash} from 'node:crypto';
+        const files=['settings.json','peer-policy.json','wallet-ticker.json','keep-annotations.json','saved-views.json','geo.db','history.db'];
+        console.log(JSON.stringify(Object.fromEntries(files.map(file=>[file,createHash('sha256').update(readFileSync('/var/lib/bitcoin-peer-map/'+file)).digest('hex')]))));
+    `));
+}
+async function recoveryRoundTrip() {
+    const history = await get('/api/history/settings');
+    await get('/api/history/settings', 'POST', { expected_revision: history.revision, enabled: true });
+    const annotations = await get('/api/peer-policy/annotations');
+    await get('/api/peer-policy/annotations', 'POST', { expected_revision: annotations.revision, address: '198.51.100.8', label: 'Container recovery', note: 'Survives validated offline restore.' });
+    const views = await get('/api/saved-views');
+    await get('/api/saved-views', 'POST', { expected_revision: views.revision, operation: 'create', name: 'Container view', kind: 'peers',
+        state: { query: '', networks: ['ipv4'], filter: null, private_mode: false, columns: ['id', 'addr'], sort: { key: 'id', direction: 'ascending' } } });
+    await get('/api/wallets/preferences', 'POST', { selected_wallets: [], unit: 'sats', rotation_seconds: 15, paused: true });
+    const rules = await get('/api/alerts/settings');
+    await get('/api/alerts/settings', 'POST', { expected_revision: rules.revision, rules: { ...rules.rules, peer_data: false } });
+    const accepted = await get('/api/backups', 'POST', {});
+    let job = accepted;
+    const deadline = Date.now() + 155000;
+    while (['preparing', 'capturing', 'packaging'].includes(job.state) && Date.now() < deadline) { await delay(50); job = await get('/api/backups'); }
+    assert.equal(job.state, 'ready', job.error || 'backup did not finish');
+    const path = `/api/backups/download?id=${accepted.id}`;
+    const viewerDownload = await fetch(base + path, { headers: { Authorization: `Bearer ${viewToken}` } });
+    assert.equal(viewerDownload.status, 401, 'viewer credentials do not expose backups'); await viewerDownload.arrayBuffer();
+    const response = await fetch(base + path, { headers: { Authorization: `Bearer ${adminToken}` }, signal: AbortSignal.timeout(15000) });
+    assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /private.*no-store/);
+    assert.equal(Number(response.headers.get('content-length')), job.bytes);
+    const archive = join(recoveryDirectory, 'download.bpmbackup');
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(archive, { flags: 'wx', mode: 0o600 }));
+    const sourcePolicy = JSON.parse(await docker('exec', name, 'cat', '/var/lib/bitcoin-peer-map/peer-policy.json'));
+    assert.equal(sourcePolicy.config.mode, 'preview', 'backup itself does not change policy authority');
+    await stop();
+    const sourceFingerprint = await volumeFingerprint(volume);
+    const readable = join(recoveryDirectory, 'input.bpmbackup'); await copyFile(archive, readable); await chmod(readable, 0o644);
+    const runCLI = (...args) => docker('run', ...platformArgs, '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        '-v', `${recoveryVolume}:/var/lib/bitcoin-peer-map`, '-v', `${readable}:/backup.bpmbackup:ro`,
+        '-e', 'BITCOIN_RPC_HOST=127.0.0.1', '-e', `BITCOIN_RPC_PORT=${rpcPort}`, '-e', 'BITCOIN_RPC_USER=test', '-e', 'BITCOIN_RPC_PASSWORD=test', '-e', 'BPM_VIEW_MODE=public',
+        image, 'node', 'src/server/backup/cli.ts', ...args);
+    const common = ['--archive', '/backup.bpmbackup', '--target', '/var/lib/bitcoin-peer-map'];
+    assert.equal(JSON.parse(await runCLI('verify', ...common)).verified, true, 'the packaged image verifies the complete archive');
+    const wrongScope = createHash('sha256').update('another node').digest('hex');
+    await assert.rejects(runCLI('restore', ...common, '--scope', wrongScope, '--network', 'main', '--service-stopped'), /scope/);
+    assert.equal(JSON.parse(await runCLI('restore-configured', ...common, '--service-stopped')).restored, true, 'configured image CLI restores into a fresh volume');
+    await assert.rejects(runCLI('restore-configured', ...common, '--service-stopped'), /empty/, 'a second restore never overlays existing files');
+    const installed = JSON.parse(await docker('run', ...platformArgs, '--rm', '--network', 'none', '-v', `${recoveryVolume}:/var/lib/bitcoin-peer-map:ro`, image, 'node', '--input-type=module', '-e', `
+        import {readFileSync,statSync} from 'node:fs';
+        const base='/var/lib/bitcoin-peer-map/'; const policy=JSON.parse(readFileSync(base+'peer-policy.json','utf8'));
+        console.log(JSON.stringify({policy,mode:statSync(base+'peer-policy.json').mode&511,uid:statSync(base+'peer-policy.json').uid}));
+    `));
+    assert.equal(installed.policy.config.mode, 'off'); assert.deepEqual(installed.policy.state, sourcePolicy.state, 'restore retains reserved policy attempts and budgets');
+    assert.equal(installed.mode, 0o600); assert.equal(installed.uid, 10001);
+    assert.deepEqual(await volumeFingerprint(volume), sourceFingerprint, 'offline restore leaves the entire source volume unchanged');
+    await start(recoveryVolume);
+    assert.equal((await get('/api/peer-policy')).config.mode, 'off');
+    assert.deepEqual((await get('/api/peer-policy')).config.keep_addresses, ['198.51.100.8']);
+    assert.equal((await get('/api/history/settings')).enabled, true);
+    assert.equal((await get('/api/peer-policy/annotations')).annotations[0].label, 'Container recovery');
+    assert.equal((await get('/api/saved-views')).views[0].name, 'Container view');
+    assert.equal((await get('/api/wallets/preferences')).preferences.unit, 'sats');
+    assert.equal((await get('/api/alerts/settings')).rules.peer_data, false);
+    assert.deepEqual(await volumeFingerprint(volume), sourceFingerprint, 'restarting with the restored volume never touches the rollback source');
 }
 try {
     const productionNodeVersion = await docker('run', ...platformArgs, '--rm', '--network', 'none', image,
@@ -217,19 +291,23 @@ try {
     }, body: JSON.stringify({ expected_revision: restoredPolicy.revision, config: { ...restoredPolicy.config, mode: 'automatic' } }) });
     assert.equal(earlyAutomatic.status, 409);
     assert.equal((await earlyAutomatic.json()).code, 'peer_policy_preview_required');
+    await recoveryRoundTrip();
     assert.equal((await get('/api/peer-policy', 'POST', { expected_revision: restoredPolicy.revision,
         config: { ...restoredPolicy.config, mode: 'off' } })).config.mode, 'off');
     assert.equal((await get('/api/connectivity')).geo_db_only_mode, true);
     assert.equal((await get('/api/info')).geo_db_stats.entries, 1);
     await stop();
     assert.deepEqual(nodeMutations, [], 'Preview and restart never mutate the node');
-    console.log('Production container smoke test passed: private viewing, viewer/admin separation, local-only defaults, inbound policy persistence, local browser assets, no Python, non-root/read-only operation, existing SQLite/preferences, health check, recreation, and clean shutdown');
+    console.log('Production container smoke test passed: private viewing, viewer/admin separation, local-only defaults, inbound policy persistence, local browser assets, no Python, non-root/read-only operation, existing SQLite/preferences, health check, recreation, validated app backup/offline restore, unchanged rollback volume, and clean shutdown');
 } catch (error) {
     console.error(await docker('logs', name).catch(() => 'Container unavailable'));
     throw error;
 } finally {
     await docker('rm', '-f', name).catch(() => {});
     await docker('volume', 'rm', volume).catch(() => {});
+    await docker('volume', 'rm', recoveryVolume).catch(() => {});
+    await rm(recoveryDirectory, { recursive: true, force: true });
     rpc.closeAllConnections(); await new Promise(resolve => rpc.close(resolve));
 }
 await runMountedSecretsSmoke({ image, platform });
+await runRecoveryHelperSmoke({ image, platform });

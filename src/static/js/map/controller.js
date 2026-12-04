@@ -15,8 +15,8 @@ import * as BPMPeerRefresh from '../peers/refresh.js';
 import * as BPMPeerTable from '../peers/table.js';
 import * as BPMPeerActions from '../peers/actions.js';
 import * as BPMModal from '../core/modal.js';
-function create() {
-    'use strict';
+/** @param {{onInspectPeer?:(peer:import('../types').Peer, origin?:unknown)=>void}} [options] */
+function create(options = {}) {
     const dashboard = BPMDashboard;
     const BPMDistribution = BPMDistributionController.create({ dashboard });
     /** @type {import('../types').MapView} */
@@ -261,6 +261,7 @@ function create() {
         distribution: BPMDistribution,
         mapView,
         settings: advSettings,
+        onInspectPeer: options.onInspectPeer,
         onAction(action) {
             switch (action.type) {
                 case 'highlight':
@@ -554,6 +555,8 @@ function create() {
 
         // [PRIVATE-NET] Update mini donut below public donut
         renderPnMiniDonut();
+        renderer.invalidate();
+        document.dispatchEvent(new Event('bpm:peers-updated'));
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -722,7 +725,9 @@ function create() {
         tooltips: mapTooltips,
         renderTable: () => peerTable.renderPeerTable(),
         highlightRow: (peerId, scroll) => peerTable.highlightTableRow(peerId, scroll),
-        openPeerDetail: (peer, source, groupPeerIds) => {
+        preserveSelectionOnInspect: Boolean(options.onInspectPeer),
+        openPeerDetail: (peer, source, groupPeerIds, origin) => {
+            if (options.onInspectPeer) { options.onInspectPeer(peer, origin || { source, groupPeerIds }); return true; }
             BPMDistribution.openPeerDetailPanel(peer, source, groupPeerIds);
             return true;
         },
@@ -735,6 +740,12 @@ function create() {
         selectPrivatePeer,
         clearPrivatePeer: () => privateNetwork.clearPeerFromMap(),
     });
+
+    /** @param {Event} event */
+    function restoreInspectionOrigin(event) {
+        mapNavigation.restoreInspectionOrigin(/** @type {CustomEvent<{origin:unknown}>} */ (event).detail?.origin);
+        renderer.invalidate();
+    }
 
     const mapInput = BPMMapInput.create({
         canvas,
@@ -838,6 +849,7 @@ function create() {
 
         // Provide integration hooks
         distribution.setHooks({
+            inspectPeer: options.onInspectPeer,
             drawLinesForAs: mapNavigation.drawLinesForAs,
             drawLinesForAllAs: mapNavigation.drawLinesForAllAs,
             clearAsLines: mapNavigation.clearAsLines,
@@ -894,6 +906,7 @@ function create() {
         antDialog?.close(false);
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         window.removeEventListener('pagehide', handlePageHide);
+        document.removeEventListener('bpm:restore-inspection-origin', restoreInspectionOrigin);
     }
 
     let started = false;
@@ -933,6 +946,7 @@ function create() {
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('pagehide', handlePageHide);
+        document.addEventListener('bpm:restore-inspection-origin', restoreInspectionOrigin);
 
         showAntarcticaDisclaimerOnce();
 
@@ -964,6 +978,14 @@ function create() {
         const notice = peerTable.applyView(view); updateBadgeStates(); updatePrivateNetUI();
         return notice;
     }
-    return Object.freeze({ start: init, dispose, captureView: () => peerTable.captureView(), applyView });
+    return Object.freeze({ start: init, dispose, captureView: () => peerTable.captureView(), applyView,
+        /** @param {number} id */
+        getPeer: (id) => dashboard.byId.get(id),
+        getPeers: () => dashboard.peers,
+        /** @param {number} id @param {string} network */
+        requestDisconnect: (id, network) => peerActions.showDisconnectDialog(id, network),
+        /** @param {boolean} value */
+        setVisible(value) { renderer.setVisible(value); BPMDistribution.setVisible(value); if (value) renderer.resize(); },
+    });
 }
 export { create };

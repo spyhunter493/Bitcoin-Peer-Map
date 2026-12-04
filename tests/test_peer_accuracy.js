@@ -62,7 +62,7 @@ export default async function assertPeerAccuracy(browser, baseUrl) {
         await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('#peer-tbody tr[data-id="13"]');
         await page.locator('#btn-table-settings').click();
-        for (const key of ['lat', 'lon']) await page.locator(`#table-settings-popup input[data-col="${key}"]`).check();
+        for (const key of ['lat', 'lon', 'in_addrman']) await page.locator(`#table-settings-popup input[data-col="${key}"]`).check();
         await page.keyboard.press('Escape');
         for (const [id, label] of [[1, 'Yes'], [2, 'Not returned'], [3, 'Unavailable'], [4, 'Unavailable'], [5, 'Unavailable']]) {
             const status = await cell(id, 'in_addrman');
@@ -104,14 +104,14 @@ export default async function assertPeerAccuracy(browser, baseUrl) {
         // The same uncertainty label reaches the real details and canvas tooltip.
         const details = page.locator('tr[data-id="2"] button[data-action="details"]');
         await details.click();
-        await page.locator('.peer-detail-popup.visible').waitFor();
-        assert.match(await page.locator('.peer-detail-popup').textContent(), /AddrmanNot returned/);
+        await page.locator('#workspace-inspector:not([hidden])').waitFor();
+        assert.match(await page.locator('#workspace-inspector:not([hidden])').textContent(), /AddrmanNot returned/);
         await page.keyboard.press('Escape');
-        await page.locator('.peer-detail-popup').waitFor({ state: 'detached' });
+        await page.locator('#workspace-inspector:not([hidden])').waitFor({ state: 'detached' });
         if (await page.locator('#as-focused-close').isVisible()) await page.locator('#as-focused-close').click();
         peers = [{ ...publicPeer, id: 200, lat: 20, lon: 0, addrman_status: 'not_returned' }];
         await poll();
-        await page.waitForSelector('#peer-tbody tr[data-id="200"]');
+        try {await page.waitForSelector('#peer-tbody tr[data-id="200"]');} catch(error){error.message+=' '+JSON.stringify(await page.evaluate(async()=>{const{dashboard}=await import(`/static/v/${document.body.dataset.assetRevision}/js/core/dashboard-state.js`);return{workspace:document.body.dataset.workspace,panel:document.getElementById('peer-panel').className,rows:[...document.querySelectorAll('#peer-tbody tr[data-id]')].map(row=>row.dataset.id),model:dashboard.peers.map(peer=>peer.id),mapFilter:[...dashboard.interaction.mapFilterPeerIds||[]],asFilter:[...dashboard.interaction.asFilterPeerIds||[]],privateMode:dashboard.privateNetwork.privateNetMode};}));throw error;}
         await page.locator('#zoom-reset').click();
         const projected = project(0, 20), viewport = page.viewportSize();
         const point = { x: projected.x * viewport.width, y: projected.y * viewport.height };

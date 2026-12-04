@@ -21,6 +21,31 @@ of management while preserving a separate viewing session.
 See [access control](access-control.md) for public/redacted modes and deployment
 requirements.
 
+## Workspaces and navigation
+
+Use **Dashboard**, **Peers**, **Inbound policy**, **Monitoring**, and **Node tools**
+in the primary navigation. Dashboard retains the map and collapsible peer list.
+**Expand peer list** moves that same table into Peers; **Back to Dashboard**
+returns it without resetting search, filters, sorting, or columns. The map keeps
+its camera while another workspace is open, and its rendering sleeps until it
+is visible again. Peer data continues to refresh.
+
+Node tools groups Node info, Metrics, Blocks, Chain tips, GeoIP, and administrator
+Backup & recovery. Authentication prompts and action confirmations remain
+dialogs. The policy status and **Turn policy Off** shortcut remain available
+across workspaces; navigation does not change policy mode.
+
+Back and Forward restore investigation context within the current viewing
+session. Peer identities, address searches, and private response data remain in
+memory, not in browser navigation URLs or local storage. Reloading cannot
+restore a private drilldown from its URL alone. Locking access clears the
+corresponding private state. Failed sections offer Retry with an explicit
+stale/unavailable message.
+
+Choose **Comfortable** or **Compact** density in navigation. Display preferences
+are browser-local; see [display exports](recovery.md#browser-display-preferences)
+to transfer them without transferring access credentials.
+
 ## Watch-only wallet balances
 
 The wallet control sits between the refresh countdown and map/sync indicators.
@@ -74,7 +99,9 @@ The search clear button, or Escape in the search field, clears only the search.
 Click a column heading to cycle ascending, descending, and unsorted order.
 **Table Settings** (the peer-list gear) controls columns, transparency, and visible
 rows. Choices are saved in your browser. Existing customized tables keep their
-chosen columns after upgrades; enable new columns or choose **Defaults**.
+chosen columns after upgrades. New browsers start with **Essential columns**;
+choose **All columns** or individual fields to show more detail. These presets
+preserve saved custom column widths; **Defaults** resets the table settings.
 
 **Export** downloads every matching peer in the current sort order, including
 rows outside the visible table:
@@ -99,9 +126,12 @@ not identify physical locations. Hiding them retains those peers in the table
 and network totals. The browser remembers the choice; **Defaults** restores them.
 
 Provider percentages and the HHI distribution score use public peers with known
-AS information. Coverage details show X/Y counts of identified public peers,
-including inbound and outbound coverage. Country coverage is separate. Overview
-charts use the full connected-peer snapshot independently of table or map filters.
+AS information. **All / Inbound / Outbound** explicitly scopes the analysis before
+grouping, percentages, coverage and the distribution score are calculated. The
+caption identifies that scope, the identified sample, and unknown coverage.
+Country coverage is separate. Arbitrary table searches and map selections do not
+silently redefine these overview statistics. Directional group drilldowns retain
+their direction in filter chips, saved views and full-result exports.
 A small identified sample may poorly represent the node; no identified sample
 means the score is unavailable.
 
@@ -114,6 +144,17 @@ in peer details.
 
 Each row has **Details** and **Disconnect** controls. Details work for public and
 private peers, including peers still awaiting a location.
+
+The shared inspector has **Overview**, **Timeline**, **Policy**, and **Keep & notes**
+tabs. Overview uses ordinary viewing access; detailed history, policy evidence,
+and annotations require management. A current connection's timeline is separate
+from address-level history that may describe other clients. Reported connection
+time and first recorded observation are different timestamps.
+
+If a connection ends or its ID is reused, its old inspection remains available
+as history and current actions are disabled. An address match alone never turns
+the old inspection into a different live connection. Keep applies to an address
+across connections; changing its name or note does not alter policy authority.
 
 | Field | How to read it |
 | --- | --- |
@@ -179,8 +220,9 @@ Bitcoin Knots uptime and P2P traffic from RPC. Totals count bytes since node
 startup; rates average successive samples. Rates are unavailable until two valid
 samples exist, including after an outage or node restart.
 
-The dashboard does not collect CPU, RAM, load, host uptime, or filesystem
-capacity. The four P2P rate/total map rows can be shown or hidden, with choices
+Monitoring Overview separately reports BPM process memory and BPM data-volume
+capacity. Remote Bitcoin host CPU, RAM, load, host uptime and filesystem capacity
+are not measured. The four P2P rate/total map rows can be shown or hidden, with choices
 saved in your browser. Zoom controls stay below visible statistics.
 
 ## Manage connections
@@ -201,7 +243,7 @@ a successful empty response.
 
 ## Inbound listener policy
 
-The panel has **Overview**, **Connections**, **Activity**, and **Settings** tabs.
+The workspace has **Overview**, **Connections**, **Activity**, **Results**, and **Settings** tabs.
 Mode and status controls stay accessible above the scrolling content. Activity
 shows twenty retained decisions per page; its coverage label identifies the
 oldest available decision and the bounded recent log. Links open recorded
@@ -272,8 +314,8 @@ Failed/stale peer observations, node restart, clock anomalies, or changed node
 scope require fresh evidence. A BPM restart restores the requested mode but
 Automatic waits for a new trial. Missing required RPC fields leave peers
 ineligible. Reasons appear in the panel instead of treating missing values as
-zero. Clicking the app background, using the close button, or pressing Escape
-closes the panel. Switching away from the browser or hiding the tab leaves it
+zero. Use primary navigation or Escape to leave the policy workspace.
+Switching away from the browser or hiding the tab leaves it
 open. When local management access is suspended, requests stop and private
 evidence clears until access is revalidated; form drafts remain. Session expiry
 and locking management also close the panel and clear its private contents.

@@ -16,6 +16,9 @@ import assertOutboundSettings from '../test_outbound_settings.js';
 import assertWalletTicker from '../test_wallet_ticker.js';
 import assertPeerPolicy from '../test_peer_policy.js';
 import assertMonitoring from '../test_monitoring.js';
+import assertOperatorWorkspace from '../test_operator_workspace.js';
+import assertOperatorInspector from '../test_operator_inspector.js';
+import assertRecovery from '../test_recovery.js';
 import assertSavedViews from '../test_saved_views.js';
 import assertPerformancePresets from '../test_performance_presets.js';
 
@@ -54,6 +57,9 @@ for (const engine of [chromium, firefox, webkit]) {
         await assertPeerSearchExport(browser, base);
         await assertPeerPolicy(browser, base);
         await assertMonitoring(browser, base);
+        await assertOperatorWorkspace(browser, base);
+        await assertOperatorInspector(browser, base);
+        await assertRecovery(browser, base);
         await assertSavedViews(browser, base);
         await assertPerformancePresets(browser);
         const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -110,8 +116,10 @@ for (const engine of [chromium, firefox, webkit]) {
         await page.waitForFunction(() => document.getElementById('connect-result')?.classList.contains('ok'));
         await page.locator('#connect-close').click();
         await page.locator('#admin-lock').click();
-        await page.locator('#btn-geoip-db-peer').click();
-        await page.locator('#geodb-modal [role="dialog"]').waitFor({ state: 'visible' });
+        await page.locator('#workspace-nav button[data-workspace="tools"]').click();
+        await page.locator('button[data-node-tool="geoip"]').click();
+        await page.locator('#geodb-modal.workspace-surface').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#geodb-modal [role="dialog"]').count(), 0);
         await page.keyboard.press('Escape');
         await page.locator('#geodb-modal').waitFor({ state: 'detached' });
         assert.deepEqual(await page.evaluate(() => globalThis.securityViolations), []);

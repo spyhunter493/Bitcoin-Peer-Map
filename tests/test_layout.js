@@ -22,6 +22,9 @@ import assertGeoIPSettings from './test_geoip_settings.js';
 import assertOutboundSettings from './test_outbound_settings.js';
 import assertPeerPolicy from './test_peer_policy.js';
 import assertMonitoring from './test_monitoring.js';
+import assertOperatorWorkspace from './test_operator_workspace.js';
+import assertOperatorInspector from './test_operator_inspector.js';
+import assertRecovery from './test_recovery.js';
 import assertSavedViews from './test_saved_views.js';
 import assertPerformancePresets from './test_performance_presets.js';
 import assertNodeServices from './test_node_services.js';
@@ -220,8 +223,19 @@ async function assertTablePreferencesRestored(page) {
 
 async function assertFetchedModalRequestIsolation(
     page,
-    { routePattern, buttonId, closeId, bodyId, responseFor }
+    { routePattern, buttonId, bodyId, responseFor }
 ) {
+    const tool = { 'btn-recent-blocks': 'blocks', 'btn-chain-tips': 'tips' }[buttonId];
+    assert.ok(tool, 'the fetched long panel has a visible Node tools tab');
+    const open = async () => {
+        await page.locator('#workspace-nav button[data-workspace="tools"]').click();
+        await page.locator(`button[data-node-tool="${tool}"]`).click();
+    };
+    const close = async () => {
+        await page.keyboard.press('Escape');
+        await page.locator(`#${bodyId}`).waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+    };
     let requestNumber = 0;
     let firstRequestStarted;
     let secondRequestStarted;
@@ -240,13 +254,13 @@ async function assertFetchedModalRequestIsolation(
         await route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify(responseFor(current)),
-        });
+        }).catch(() => {}); // The deliberately closed first request is aborted.
     });
 
-    await page.click(`#${buttonId}`);
+    await open();
     await firstStarted;
-    await page.click(`#${closeId}`);
-    await page.click(`#${buttonId}`);
+    await close();
+    await open();
     await secondStarted;
     await page.waitForFunction(selector => (
         document.querySelector(selector)?.textContent === '2'
@@ -256,12 +270,12 @@ async function assertFetchedModalRequestIsolation(
     const finalTip = await page.locator(`#${bodyId} .modal-summary-val`).first().textContent();
     assert.strictEqual(finalTip, '2', `an older response replaced ${bodyId}`);
     assert.strictEqual(requestNumber, 2);
-    await page.click(`#${closeId}`);
+    await close();
     await page.unroute(routePattern);
 }
 
 async function assertChainTipsModal(page) {
-    await page.click('#btn-chain-tips');
+    await page.locator('button[data-workspace="tools"]').click();await page.locator('[data-node-tool="tips"]').click();
     await page.waitForSelector('#chain-tips-body .chain-tip-status');
 
     const modal = await page.evaluate(() => ({
@@ -279,18 +293,15 @@ async function assertChainTipsModal(page) {
     }));
     assert.ok(modal.labels.includes('Latest Non-active Tip'));
     assert.strictEqual(modal.rows, 2);
-    assert.strictEqual(modal.role, 'dialog');
-    assert.strictEqual(modal.ariaModal, 'true');
-    assert.strictEqual(modal.labelledBy, modal.titleId);
-    assert.strictEqual(modal.closeLabel, 'Close Chain Tips');
-    assert.strictEqual(modal.focusedId, 'chain-tips-close');
+    assert.equal(modal.role,undefined,'chain tips is a full-page workspace rather than a focus-trapped dialog');
+    assert.equal(await page.locator('#workspace-tools-heading').isVisible(),true);
     const blockLinks = await page.locator('#chain-tips-body a.modal-link').evaluateAll(links => links.map(link => link.href));
     assert.ok(blockLinks.length > 0);
     assert.ok(blockLinks.every(url => url.startsWith('https://mempool.guide/block/')));
 
     await page.keyboard.press('Escape');
     await page.waitForSelector('#chain-tips-modal', { state: 'detached' });
-    assert.strictEqual(await page.evaluate(() => document.activeElement?.id), 'btn-chain-tips');
+    assert.equal(await page.locator('#operator-workspace').evaluate(element=>!element.contains(document.activeElement)),true,'closing returns focus to visible dashboard navigation');
 }
 
 async function assertPeerActionInteractions(page) {
@@ -369,58 +380,15 @@ async function assertPeerActionInteractions(page) {
 }
 
 async function assertDistributionPeerDetailInteractions(page) {
-    const peerId = await page.evaluate(() => {
-        const rows = Array.from(document.querySelectorAll('#peer-tbody tr[data-id]'));
-        const publicRow = rows.find(row => !['onion', 'i2p', 'cjdns'].includes(row.dataset.net));
-        if (!publicRow) throw new Error('No public peer row available for peer-detail test');
-        publicRow.click();
-        return Number(publicRow.dataset.id);
-    });
-    await page.waitForSelector('.peer-detail-popup.visible');
-
-    const popup = await page.evaluate(() => {
-        const element = document.querySelector('.peer-detail-popup');
-        return {
-            role: element?.getAttribute('role'),
-            ariaModal: element?.getAttribute('aria-modal'),
-            labelledBy: element?.getAttribute('aria-labelledby'),
-            titleId: element?.querySelector('.peer-popup-name')?.id,
-            closeLabel: element?.querySelector('.peer-popup-close')?.getAttribute('aria-label'),
-            focusedClass: document.activeElement?.className,
-            disconnectIsButton: element?.querySelector('.peer-popup-disconnect')?.tagName,
-        };
-    });
-    assert.deepStrictEqual(popup, {
-        role: 'dialog',
-        ariaModal: 'false',
-        labelledBy: 'peer-popup-title',
-        titleId: 'peer-popup-title',
-        closeLabel: 'Close peer details',
-        focusedClass: 'peer-popup-close',
-        disconnectIsButton: 'BUTTON',
-    });
-    assert.strictEqual(
-        await page.locator('.peer-popup-name').textContent(),
-        `Peer #${peerId}`
-    );
-
-    await page.click('.peer-detail-popup .peer-popup-disconnect');
-    await page.waitForSelector('#disconnect-dialog');
-    assert.strictEqual(
-        await page.evaluate(() => document.activeElement?.dataset.choice),
-        'disconnect'
-    );
-
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('#disconnect-dialog', { state: 'detached' });
-    assert.strictEqual(
-        await page.evaluate(() => document.activeElement?.classList.contains('peer-popup-disconnect')),
-        true
-    );
-    assert.strictEqual(await page.locator('.peer-detail-popup').count(), 1);
-
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+    const peerId=await page.evaluate(()=>{const row=[...document.querySelectorAll('#peer-tbody tr[data-id]')].find(row=>!['onion','i2p','cjdns'].includes(row.dataset.net));if(!row)throw new Error('No public peer');row.click();return Number(row.dataset.id);});
+    await page.locator('#workspace-inspector:not([hidden])').waitFor();
+    assert.equal(await page.locator('#workspace-inspector-heading').isVisible(),true);
+    assert.equal(await page.locator('#inspector-content .peer-popup-name').textContent(),`Peer #${peerId}`);
+    await page.locator('#inspector-disconnect').click();await page.locator('#disconnect-dialog').waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.choice),'disconnect');
+    await page.keyboard.press('Escape');await page.locator('#disconnect-dialog').waitFor({state:'detached'});
+    assert.equal(await page.locator('#inspector-disconnect').evaluate(element=>document.activeElement===element),true,'confirmation returns focus to the inspector action');
+    await page.locator('#inspector-back').click();await page.waitForFunction(()=>document.body.dataset.workspace==='dashboard');
 }
 
 async function assertDistributionNetworkPanelInteractions(page) {
@@ -566,10 +534,10 @@ async function assertDistributionSummaryInteractions(page) {
     assert.strictEqual(preserved.scrollPreserved, true);
 
     await page.locator('#as-sub-sub-tooltip .as-sub-tt-id-link').first().click();
-    await page.waitForSelector('.peer-detail-popup.visible');
-    assert.strictEqual(await page.locator('.peer-popup-name').textContent(), `Peer #${preserved.peerId}`);
+    await page.locator('#workspace-inspector:not([hidden])').waitFor();
+    assert.strictEqual(await page.locator('#inspector-content .peer-popup-name').textContent(), `Peer #${preserved.peerId}`);
     await page.keyboard.press('Escape');
-    await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+    await page.locator('#workspace-inspector:not([hidden])').waitFor({state:'hidden'});
     await page.keyboard.press('Escape');
     await page.waitForSelector('#as-sub-sub-tooltip', { state: 'hidden' });
     assert.strictEqual(await page.locator('#as-sub-tooltip').isVisible(), true);
@@ -959,6 +927,9 @@ const suites = [
     ['optional outbound settings', assertOutboundSettings],
     ['inbound policy controls', assertPeerPolicy],
     ['administrator monitoring and history', assertMonitoring],
+    ['operator full-page workspace and investigation', assertOperatorWorkspace],
+    ['operator inspector identity and private lifecycle', assertOperatorInspector],
+    ['backup and browser display recovery controls', assertRecovery],
     ['shared saved views and policy annotations', assertSavedViews],
     ['performance presets and static rendering', assertPerformancePresets],
     ['distribution coverage', assertDistributionCoverage],

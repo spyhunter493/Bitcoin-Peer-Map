@@ -6,7 +6,8 @@ import path from 'path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const root = path.resolve(import.meta.dirname, '..');
+// A frozen checkout can be compared using the same harness and instrumentation.
+const root = path.resolve(process.env.BPM_BENCHMARK_ROOT || path.resolve(import.meta.dirname, '..'));
 const staticRoot = path.join(root, 'src/static');
 const html = fs.readFileSync(path.join(root, 'src/templates/index.html'), 'utf8')
     .replaceAll('{{ repository_url }}', '#')
@@ -106,12 +107,28 @@ async function main() {
     let browser;
     try {
         browser = await chromium.launch();
-        console.log('Motion | Peers | Main-thread task time / 3 s | DOM nodes | Mounted rows | JS heap | Canvas redraws | Unchanged-poll table mutations');
-        for (const reducedMotion of ['no-preference', 'reduce']) {
+        console.log('Preset / OS motion | Peers | Main-thread task time / 3 s | DOM nodes | Mounted rows | JS heap | Map frame callbacks | Canvas redraws | Unchanged-poll table mutations');
+        const scenarios = [
+            { preset: 'full', reducedMotion: 'no-preference' },
+            { preset: 'reduced', reducedMotion: 'no-preference' },
+            { preset: 'static', reducedMotion: 'no-preference' },
+            { preset: 'full', reducedMotion: 'reduce' },
+        ];
+        for (const { preset, reducedMotion } of scenarios) {
             for (const count of [14, 125, 500]) {
                 fixture.setPeerCount(count);
                 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion });
                 try {
+                    await context.addInitScript(preset => {
+                        localStorage.setItem('bpm.antarcticaDisclaimerSeen', 'true');
+                        localStorage.setItem('bpm.performancePreset', preset);
+                        window.benchmarkFrames = 0;
+                        const request = window.requestAnimationFrame.bind(window);
+                        window.requestAnimationFrame = callback => {
+                            const tracked = /\/(?:map\/renderer|core\/render-scheduler)\.js/.test(new Error().stack || '');
+                            return request(time => { if (tracked) window.benchmarkFrames++; callback(time); });
+                        };
+                    }, preset);
                     const page = await context.newPage();
                     const errors = [];
                     page.on('pageerror', error => errors.push(error.message));
@@ -120,8 +137,9 @@ async function main() {
                     await page.waitForFunction(expected => Number(document.getElementById('peer-tbody').dataset.peerCount) === expected,
                         count, { timeout: 30000 });
                     await page.waitForTimeout(6000); // Let arrival effects settle.
+                    if (await page.locator('[data-modal-overlay]').count()) throw new Error('Benchmark is covered by a dialog');
                     await page.evaluate(() => {
-                        window.benchmarkRedraws = 0;
+                        window.benchmarkRedraws = 0; window.benchmarkFrames = 0;
                         const clear = CanvasRenderingContext2D.prototype.clearRect;
                         CanvasRenderingContext2D.prototype.clearRect = function (...args) {
                             if (this.canvas.id === 'worldmap') window.benchmarkRedraws++;
@@ -137,6 +155,7 @@ async function main() {
                     await page.waitForTimeout(3000);
                     const after = await metrics();
                     const redraws = await page.evaluate(() => window.benchmarkRedraws);
+                    const frames = await page.evaluate(() => window.benchmarkFrames);
                     await page.evaluate(() => {
                         window.benchmarkTableMutations = 0;
                         new MutationObserver(records => { window.benchmarkTableMutations += records.length; })
@@ -158,8 +177,8 @@ async function main() {
                         mutations: window.benchmarkTableMutations,
                     }));
                     if (errors.length) throw new Error(`Page errors at ${count} peers: ${errors.join('; ')}`);
-                    console.log(`${reducedMotion} | ${count} | ${(after.TaskDuration - before.TaskDuration).toFixed(3)} s | ` +
-                        `${dom.nodes} | ${dom.rows} | ${(after.JSHeapUsedSize / 1048576).toFixed(1)} MB | ${redraws} | ${dom.mutations}`);
+                    console.log(`${preset} / ${reducedMotion} | ${count} | ${(after.TaskDuration - before.TaskDuration).toFixed(3)} s | ` +
+                        `${dom.nodes} | ${dom.rows} | ${(after.JSHeapUsedSize / 1048576).toFixed(1)} MB | ${frames} | ${redraws} | ${dom.mutations}`);
                 } finally {
                     await context.close();
                 }

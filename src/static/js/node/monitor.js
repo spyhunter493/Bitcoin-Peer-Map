@@ -6,6 +6,16 @@ import { mempoolView, blockchainView } from './rpc-view.js';
 const modal = BPMModal;
 const api = BPMApi;
 
+/** @param {{services?:string[]|null}|null} info */
+function renderServices(info) {
+    if (info?.services == null) return '<div style="color:var(--text-muted);padding:4px 0">Service information unavailable</div>';
+    if (!info.services.length) return '<div style="color:var(--text-muted);padding:4px 0">No services advertised</div>';
+    return info.services.map(name => {
+        const flag = Object.hasOwn(serviceFlags, name) ? serviceFlags[name] : undefined;
+        return modal.row(flag?.label || 'Advertised service', name, flag?.rpc, name, 'modal-val-ok');
+    }).join('');
+}
+
 /**
  * @param {number | null | undefined} seconds
  */
@@ -329,18 +339,7 @@ function create(options) {
         const info = getNodeInfo();
         let html = `<div id="ni-node-section">${renderNodeDetails(info, getRefreshState())}</div>`;
         html += '<div class="modal-section-title" title="Services advertised by this node to the Bitcoin network">Services</div>';
-        html += '<div id="ni-services-section">';
-        if (info?.services == null) {
-            html += '<div style="color:var(--text-muted);padding:4px 0">Service information unavailable</div>';
-        } else if (info.services.length === 0) {
-            html += '<div style="color:var(--text-muted);padding:4px 0">No services advertised</div>';
-        } else {
-            for (const name of info.services) {
-                const flag = Object.hasOwn(serviceFlags, name) ? serviceFlags[name] : undefined;
-                html += modal.row(flag?.label || 'Advertised service', name, flag?.rpc, name, 'modal-val-ok');
-            }
-        }
-        html += '</div>';
+        html += `<div id="ni-services-section">${renderServices(info)}</div>`;
         html += '<div class="modal-section-title">Mempool</div>';
         html += '<div id="ni-mempool-section" style="color:var(--text-muted);padding:4px 0">Loading mempool data...</div>';
         html += '<div class="modal-section-title">Blockchain</div>';
@@ -510,6 +509,10 @@ function create(options) {
     function refreshNodeInfo() {
         const section = query('#ni-node-section', document);
         if (section) section.innerHTML = renderNodeDetails(getNodeInfo(), getRefreshState());
+        // A restored workspace can open before the initial info poll arrives.
+        // Keep its advertised services current alongside the node details.
+        const services = query('#ni-services-section', document);
+        if (services) services.innerHTML = renderServices(getNodeInfo());
     }
     return Object.freeze({ openNodeInfo, openRecentBlocks, openChainTips, refreshNodeInfo, dispose });
 }

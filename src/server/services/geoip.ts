@@ -11,6 +11,8 @@ import { sleep } from '../tasks.ts';
 import { isValidGeoData, type ValidGeoData } from './geoip-validation.ts';
 import { hasOversizedGeoStrings, geoSqlStringSizePredicate, registerGeoipSqlLimits } from './geoip-limits.ts';
 import type { OutboundPolicy } from '../outbound-policy.ts';
+import type { PersistenceGate } from '../persistence-gate.ts';
+import { HttpError } from '../http.ts';
 
 export { GEO_COLUMNS } from './geoip-schema.ts';
 export { isValidGeoData } from './geoip-validation.ts';
@@ -39,6 +41,9 @@ export class GeoDatabase {
     private controller = new AbortController();
     private saveFailures = createFailureReporter(createLogger('geoip'));
     private readonly outbound?: OutboundPolicy;
+    private persistenceGate: PersistenceGate | null = null;
+    setPersistenceGate(gate: PersistenceGate) { this.persistenceGate = gate; }
+    get updateInProgress() { return this.updating; }
     constructor(dataDir: string, enabled: boolean, signal?: AbortSignal, outbound?: OutboundPolicy) {
         this.enabled = enabled; this.path = join(dataDir, 'geo.db'); this.tempDir = join(dataDir, 'tmp');
         this.signal = AbortSignal.any([this.controller.signal, ...(signal ? [signal] : [])]);
@@ -98,6 +103,14 @@ export class GeoDatabase {
         } catch (error) { return { status: 'error', message: errorMessage(error) }; }
     }
     async save(ip: string, data: Data, observedAt = Math.floor(nowSeconds()), signal?: AbortSignal): Promise<GeoSaveResult> {
+        if (!this.persistenceGate) return this.saveRecord(ip, data, observedAt, signal);
+        try { return await this.persistenceGate.run(() => this.saveRecord(ip, data, observedAt, signal)); }
+        catch (error) {
+            if (error instanceof HttpError && error.code === 'backup_busy') return { status: 'cancelled' };
+            throw error;
+        }
+    }
+    private async saveRecord(ip: string, data: Data, observedAt: number, signal?: AbortSignal): Promise<GeoSaveResult> {
         if (!this.enabled) return { status: 'disabled' };
         const cancellation = signal ? AbortSignal.any([this.signal, signal]) : this.signal;
         if (cancellation.aborted) return { status: 'cancelled' };
@@ -144,6 +157,14 @@ export class GeoDatabase {
         return { status: 'cancelled' };
     }
     async update(fetcher: typeof fetch = fetch, maxBytes = MAX_DOWNLOAD_BYTES): Promise<GeoUpdateResult> {
+        if (!this.persistenceGate) return this.updateDatabase(fetcher, maxBytes);
+        try { return await this.persistenceGate.run(() => this.updateDatabase(fetcher, maxBytes)); }
+        catch (error) {
+            if (error instanceof HttpError && error.code === 'backup_busy') return { success: false, message: error.message, skipped_rows: 0 };
+            throw error;
+        }
+    }
+    private async updateDatabase(fetcher: typeof fetch, maxBytes: number): Promise<GeoUpdateResult> {
         if (!this.enabled) return { success: false, message: 'Geo database is disabled', skipped_rows: 0 };
         if (this.outbound && !this.outbound.allowed('dataset')) return { success: false, message: 'Optional dataset downloads are disabled', skipped_rows: 0 };
         if (this.updating) return { success: false, message: 'Geo database update already in progress', skipped_rows: 0 };

@@ -32,7 +32,7 @@ async function refreshFromHeading(page, base) {
         page.locator('.logo').click(),
     ]);
     await page.waitForSelector('#peer-tbody tr[data-id="1"]');
-    assert.equal(page.url(), base + '/', 'the heading reloads the dashboard in the same tab');
+    assert.equal(page.url(), base + '/#dashboard', 'the heading reloads the dashboard in the same tab');
     assert.equal(context.pages().length, pages, 'the heading never opens another tab');
     const refreshed = await access(context, base);
     assert.equal(refreshed.viewing_authenticated, previous.viewing_authenticated, 'heading refresh preserves viewing access');
@@ -108,7 +108,7 @@ async function assertSingleAdministratorSignIn(browser, mode) {
         assert.equal((await access(context, base)).management_authenticated, true, 'an administrator signs in to viewing and management together');
         const saved = await assertSessionStorage(context, page, ['bpm_view_session', 'bpm_admin_session']);
 
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#peer-policy-mode-off').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#admin-token-modal').count(), 0, 'opening private policy controls reuses the initial administrator login');
         await page.keyboard.press('Escape');
@@ -135,7 +135,7 @@ async function assertSingleAdministratorSignIn(browser, mode) {
         await page.bringToFront();
         await refreshFromHeading(page, base);
         assert.equal(await page.locator('#admin-lock').isVisible(), false, 'navigation does not silently undo an explicit management Lock');
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#admin-token-input').waitFor({ state: 'visible' });
         await page.keyboard.press('Escape');
         await page.locator('#admin-token-modal').waitFor({ state: 'detached' });

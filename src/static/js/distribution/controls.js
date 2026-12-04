@@ -12,6 +12,7 @@ import { query, queryAll } from '../core/dom.js';
  * onElements(elements: ControlElements): void;
  * updateLensChrome(): void;
  * renderCenter(): void;
+ * onDirection?: (direction:'all'|'inbound'|'outbound')=>void;
  * }} options
  */
 export function create(options) {
@@ -44,6 +45,28 @@ export function create(options) {
             panel: document.getElementById('as-detail-panel'),
         });
         const { container, title, lensToggle, panel } = options.getElements();
+        if (container && document.createElement && options.onDirection) {
+            let controls = document.getElementById('as-direction-control');
+            if (!controls) {
+                controls = document.createElement('label');
+                controls.id = 'as-direction-control';
+                controls.className = 'as-direction-control';
+                controls.innerHTML = 'Connections <select id="as-direction" aria-label="Distribution connection direction"><option value="all">All</option><option value="inbound">Inbound</option><option value="outbound">Outbound</option></select>';
+                container.insertBefore(controls, title);
+                removals.push(() => controls?.remove());
+                const coverage = document.createElement('p');
+                coverage.id = 'as-direction-coverage'; coverage.className = 'as-direction-coverage';
+                controls.after(coverage); removals.push(() => coverage.remove());
+            }
+            const select = /** @type {HTMLSelectElement|null} */ (controls.querySelector('select'));
+            if (select) {
+                select.value = state.direction;
+                listen(select, 'change', () => {
+                    const value = select.value;
+                    if (value === 'all' || value === 'inbound' || value === 'outbound') options.onDirection?.(value);
+                });
+            }
+        }
         const Element = document.defaultView?.Element;
         listen(panel, 'click', event => {
             const row = Element && event.target instanceof Element

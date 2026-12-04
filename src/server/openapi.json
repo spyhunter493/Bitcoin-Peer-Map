@@ -2464,6 +2464,48 @@
               "type": "string",
               "maxLength": 512
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }
@@ -2556,6 +2598,24 @@
                 "30d"
               ]
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
           }
         ]
       }
@@ -2648,6 +2708,24 @@
                 "30d"
               ]
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
           }
         ]
       }
@@ -3366,6 +3444,1113 @@
             }
           }
         }
+      }
+    },
+    "/api/history/connections": {
+      "get": {
+        "summary": "History Connections",
+        "operationId": "get_api_history_connections",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryConnectionsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "peer",
+                "manual",
+                "policy"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/history/connection": {
+      "get": {
+        "summary": "History Connection",
+        "operationId": "get_api_history_connection",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/history/policy-outcomes": {
+      "get": {
+        "summary": "Detailed Policy Outcomes",
+        "operationId": "get_api_history_policy_outcomes",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyOutcomeReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          }
+        ]
+      }
+    },
+    "/api/history/policy-attempts": {
+      "get": {
+        "summary": "Policy Attempts",
+        "operationId": "get_api_history_policy_attempts",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryAttemptsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "peer",
+                "manual",
+                "policy"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/history/markers": {
+      "get": {
+        "summary": "History Markers",
+        "operationId": "get_api_history_markers",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryMarkers"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to)."
+          }
+        ]
+      }
+    },
+    "/api/history/inspection": {
+      "post": {
+        "summary": "Inspect Current Connection",
+        "operationId": "post_api_history_inspection",
+        "description": "Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin. Read-only cached inspection. A connection mismatch or stale snapshot returns409 without probing RPC.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryInspection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryInspectionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backups": {
+      "get": {
+        "summary": "Backup status",
+        "operationId": "get_backup_status",
+        "description": "Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BackupJob"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create backup",
+        "operationId": "post_create_backup",
+        "description": "Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backups/delete": {
+      "post": {
+        "summary": "Delete backup",
+        "operationId": "post_delete_backup",
+        "description": "Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupDelete"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backups/download": {
+      "get": {
+        "summary": "Download backup",
+        "operationId": "get_download_backup",
+        "description": "Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.",
+        "security": [
+          {
+            "AdminToken": []
+          },
+          {
+            "AdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful administrator-only response",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CrossOriginRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/AdminRateLimited"
+          },
+          "default": {
+            "description": "Policy availability or HTTP request failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict; reload without replaying the edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Feature or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backup is missing, expired or not ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     }
   },
@@ -6418,6 +7603,34 @@
           },
           "reason": {
             "type": "string"
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkage": {
+            "type": "string",
+            "enum": [
+              "exact_connection",
+              "snapshot_target",
+              "same_address",
+              "legacy_unlinked",
+              "ambiguous"
+            ]
           }
         },
         "required": [
@@ -6531,6 +7744,15 @@
               "number",
               "null"
             ]
+          },
+          "sample_count": {
+            "type": "integer"
+          },
+          "expected_samples": {
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6566,12 +7788,16 @@
         "additionalProperties": false,
         "properties": {
           "window": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "1h",
               "24h",
               "7d",
-              "30d"
+              "30d",
+              null
             ]
           },
           "accepted_requests": {
@@ -6898,6 +8124,9 @@
           },
           "recorder": {
             "$ref": "#/components/schemas/RecorderHealth"
+          },
+          "operations": {
+            "$ref": "#/components/schemas/OperationalDiagnostics"
           }
         },
         "required": [
@@ -7394,6 +8623,833 @@
               "id"
             ]
           }
+        ]
+      },
+      "HistoryConnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "epoch_id": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "connection_type": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "software": {
+            "type": "string"
+          },
+          "peer_id": {
+            "type": "integer"
+          },
+          "reported_connected_at": {
+            "type": "number"
+          },
+          "first_observed_at": {
+            "type": "number"
+          },
+          "last_observed_at": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          },
+          "baseline": {
+            "type": "boolean"
+          },
+          "departure_observed_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "departure_lower_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_observed_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_ambiguous": {
+            "type": "boolean"
+          },
+          "ambiguity_observed_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "epoch_id",
+          "address",
+          "host",
+          "network",
+          "connection_type",
+          "transport",
+          "software",
+          "peer_id",
+          "reported_connected_at",
+          "first_observed_at",
+          "last_observed_at",
+          "direction",
+          "baseline",
+          "departure_observed_at",
+          "departure_lower_at",
+          "ended_at",
+          "end_reason",
+          "return_connection_id",
+          "return_observed_at",
+          "return_ambiguous"
+        ]
+      },
+      "HistoryAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "policy"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "requested_at": {
+            "type": "number"
+          },
+          "outcome_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "succeeded",
+              "failed",
+              "uncertain"
+            ]
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peer_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "epoch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkage": {
+            "type": "string",
+            "enum": [
+              "exact_connection",
+              "snapshot_target",
+              "same_address",
+              "legacy_unlinked",
+              "ambiguous"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "requested_at",
+          "outcome_at",
+          "outcome",
+          "connection_id",
+          "host",
+          "address",
+          "peer_id",
+          "epoch_id",
+          "linkage"
+        ]
+      },
+      "HistoryConnectionsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryConnection"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/HistoryCoverage"
+          }
+        },
+        "required": [
+          "connections",
+          "next_cursor",
+          "coverage"
+        ]
+      },
+      "HistoryAttemptsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryAction"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/HistoryCoverage"
+          }
+        },
+        "required": [
+          "attempts",
+          "next_cursor",
+          "coverage"
+        ]
+      },
+      "HistoryInspection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "observed_at": {
+            "type": "number"
+          },
+          "linkage": {
+            "type": "string",
+            "enum": [
+              "exact_connection",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "connection",
+          "recording",
+          "observed_at",
+          "linkage"
+        ]
+      },
+      "HistoryInspectionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "addr": {
+            "type": "string"
+          },
+          "conntime": {
+            "type": "number"
+          },
+          "network": {
+            "type": "string"
+          },
+          "inbound": {
+            "type": "boolean"
+          },
+          "connection_type": {
+            "type": "string"
+          },
+          "transport_protocol_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "addr",
+          "conntime",
+          "network",
+          "inbound",
+          "connection_type",
+          "transport_protocol_type",
+          "session_id"
+        ]
+      },
+      "PolicyOutcomeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          },
+          "linkage_started_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/HistoryCoverage"
+          },
+          "requests": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "requested": {
+                "type": "integer"
+              },
+              "accepted": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "uncertain": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "legacy_unlinked": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "requested",
+              "accepted",
+              "failed",
+              "uncertain",
+              "pending",
+              "legacy_unlinked"
+            ]
+          },
+          "cohorts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "targets": {
+                "type": "integer"
+              },
+              "departed": {
+                "type": "integer"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "none_yet": {
+                "type": "integer"
+              },
+              "ambiguous": {
+                "type": "integer"
+              },
+              "censored": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "targets",
+              "departed",
+              "returned",
+              "none_yet",
+              "ambiguous",
+              "censored"
+            ]
+          },
+          "return_bands": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "under_5m": {
+                "type": "integer"
+              },
+              "from_5m_to_30m": {
+                "type": "integer"
+              },
+              "from_30m_to_1h": {
+                "type": "integer"
+              },
+              "over_1h": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "under_5m",
+              "from_5m_to_30m",
+              "from_30m_to_1h",
+              "over_1h"
+            ]
+          },
+          "horizons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "seconds": {
+                  "type": "integer"
+                },
+                "eligible": {
+                  "type": "integer"
+                },
+                "returned": {
+                  "type": "integer"
+                },
+                "no_return_observed": {
+                  "type": "integer"
+                },
+                "excluded": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "seconds",
+                "eligible",
+                "returned",
+                "no_return_observed",
+                "excluded"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "linkage_started_at",
+          "coverage",
+          "requests",
+          "cohorts",
+          "return_bands",
+          "horizons"
+        ]
+      },
+      "HistoryMarker": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "type": "number"
+          },
+          "end_time": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "policy",
+              "alert",
+              "gap"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "end_time",
+          "kind",
+          "count",
+          "label"
+        ]
+      },
+      "HistoryMarkers": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryMarker"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/HistoryCoverage"
+          }
+        },
+        "required": [
+          "markers",
+          "coverage"
+        ]
+      },
+      "StorageStatistics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "database_bytes": {
+            "type": "integer"
+          },
+          "wal_bytes": {
+            "type": "integer"
+          },
+          "shm_bytes": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "allocated_pages": {
+            "type": "integer"
+          },
+          "reusable_pages": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "integer"
+          },
+          "buckets": {
+            "type": "integer"
+          },
+          "connections": {
+            "type": "integer"
+          },
+          "actions": {
+            "type": "integer"
+          },
+          "intervals": {
+            "type": "integer"
+          },
+          "event_limit": {
+            "type": "integer"
+          },
+          "bucket_limit": {
+            "type": "integer"
+          },
+          "connection_limit": {
+            "type": "integer"
+          },
+          "action_limit": {
+            "type": "integer"
+          },
+          "interval_limit": {
+            "type": "integer"
+          },
+          "database_limit_bytes": {
+            "type": "integer"
+          },
+          "wal_limit_bytes": {
+            "type": "integer"
+          },
+          "oldest_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "coverage_shortened": {
+            "type": "boolean"
+          },
+          "checkpoint_blocked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "database_bytes",
+          "wal_bytes",
+          "shm_bytes",
+          "page_size",
+          "allocated_pages",
+          "reusable_pages",
+          "events",
+          "buckets",
+          "connections",
+          "actions",
+          "intervals",
+          "event_limit",
+          "bucket_limit",
+          "connection_limit",
+          "action_limit",
+          "interval_limit",
+          "database_limit_bytes",
+          "wal_limit_bytes",
+          "oldest_at",
+          "coverage_shortened",
+          "checkpoint_blocked"
+        ]
+      },
+      "OperationalDiagnostics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sampled_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "rss_bytes": {
+                    "type": "number"
+                  },
+                  "heap_used_bytes": {
+                    "type": "number"
+                  },
+                  "heap_total_bytes": {
+                    "type": "number"
+                  },
+                  "heap_limit_bytes": {
+                    "type": "number"
+                  },
+                  "event_loop_p95_ms": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "rss_bytes",
+                  "heap_used_bytes",
+                  "heap_total_bytes",
+                  "heap_limit_bytes",
+                  "event_loop_p95_ms"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "total_bytes": {
+                    "type": "number"
+                  },
+                  "available_bytes": {
+                    "type": "number"
+                  },
+                  "free_bytes": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "total_bytes",
+                  "available_bytes",
+                  "free_bytes"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorageStatistics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sampled_at",
+          "stale",
+          "error",
+          "process",
+          "volume",
+          "storage"
+        ]
+      },
+      "BackupJob": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "preparing",
+              "capturing",
+              "packaging",
+              "ready",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "expires_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "created_at",
+          "expires_at",
+          "bytes",
+          "error"
+        ]
+      },
+      "BackupCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "BackupDelete": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "BackupDeleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "success"
         ]
       }
     },

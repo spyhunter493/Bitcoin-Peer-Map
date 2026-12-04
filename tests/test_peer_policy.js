@@ -114,7 +114,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         assert.equal(reads, 0, 'ordinary monitoring makes no policy reads');
         assert.equal(await page.locator('#peer-policy-toolbar').isVisible(), false);
         assert.equal(statusReads, 0, 'locked viewers do not poll private policy status');
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#admin-token-input').waitFor({ state: 'visible' });
         assert.equal(reads, 0, 'private policy data is not fetched before explicit unlock');
         await page.locator('#admin-token-input').fill(admin);
@@ -148,11 +148,11 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         assert.match(await page.locator('#peer-policy-events').textContent(), /Outcome uncertain/);
         assert.match(await page.locator('#peer-policy-activity-coverage').textContent(), /Oldest retained decision/);
         const beforeBackgroundClose = writes.length;
-        await page.locator('#peer-policy-modal').click({ position: { x: 3, y: 3 } });
+        await page.keyboard.press('Escape');
         await page.locator('#peer-policy-modal').waitFor({ state: 'detached' });
         assert.equal(config.mode, 'preview', 'closing the panel leaves the server policy selected');
         assert.equal(writes.length, beforeBackgroundClose, 'background dismissal does not save a policy change');
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.waitForFunction(() => document.getElementById('peer-policy-mode-preview')?.getAttribute('aria-pressed') === 'true' &&
             !document.getElementById('peer-policy-mode-preview')?.disabled);
         await tab('settings');
@@ -264,7 +264,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         assert.equal(config.mode, 'off');
 
         await page.setViewportSize({ width: 390, height: 780 });
-        const geometry = await page.locator('#peer-policy-modal .modal-box').evaluate(box => ({
+        const geometry = await page.locator('#workspace-policy').evaluate(box => ({
             left: box.getBoundingClientRect().left, right: box.getBoundingClientRect().right,
             width: window.innerWidth, overflow: box.scrollWidth > box.clientWidth + 1,
         }));
@@ -279,7 +279,8 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         if (process.env.BPM_PEER_POLICY_ARTIFACT_DIR) await page.screenshot({ path: join(process.env.BPM_PEER_POLICY_ARTIFACT_DIR, 'inbound-policy-narrow.png') });
         await page.keyboard.press('Escape');
         await page.locator('#peer-policy-modal').waitFor({ state: 'detached' });
-        assert.equal(await page.locator('#btn-inbound-policy').evaluate(element => document.activeElement === element), true);
+        await page.waitForFunction(()=>document.activeElement?.id==='workspace-dashboard-heading'||(document.activeElement?.tagName==='BUTTON'&&document.activeElement?.getAttribute('data-workspace')==='policy'));
+        assert.equal(await page.locator('#operator-workspace').evaluate(element=>!element.contains(document.activeElement)),true,'closing returns focus to the visible origin or safe dashboard heading');
 
         // Ordinary shared modals retain their default backdrop behavior.
         await page.locator('#btn-bans').click();
@@ -308,7 +309,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         extraProposal = [{ peer_id: extraPeers.at(-1).peer_id, address: extraPeers.at(-1).address,
             action: 'planned', order: 1, proposed_at: 1700000000, reason: 'First proposed removal despite its position in the RPC response.' }];
         await page.setViewportSize({ width: 1440, height: 1000 });
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await tab('connections');
         await page.waitForFunction(() => document.querySelectorAll('.peer-policy-card').length === 10);
         assert.equal(await page.locator('#peer-policy-page-size').inputValue(), '10');
@@ -344,36 +345,29 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         await page.waitForFunction(() => document.querySelectorAll('.peer-policy-card').length === 3);
         assert.match(await page.locator('#peer-policy-page-count').textContent(), /1–3 of 3/, 'a smaller refreshed list clamps the current page');
 
-        // Blur suspends private reads, preserves the shell/draft, and revalidates on return.
+        // Revocation on blur/visibility clears private evidence and unsaved private context.
         await tab('settings');
         await page.locator('#peer-policy-allowance').fill('9');
         hold = true;
         await page.locator('#peer-policy-refresh').click();
         for (let i = 0; i < 30 && releaseRead === null; i++) await page.waitForTimeout(10);
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-        assert.equal(await page.locator('#peer-policy-modal').isVisible(), true, 'blur keeps the panel shell open');
-        assert.equal(await page.locator('#peer-policy-allowance').inputValue(), '9');
-        assert.equal(await page.locator('#peer-policy-allowance').isDisabled(), true);
-        assert.equal(await page.locator('.peer-policy-card').count(), 0, 'suspension clears private evidence');
-        assert.equal(await page.locator('#peer-policy-toolbar').isVisible(), false);
-        releaseRead?.(); releaseRead = null; hold = false;
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await page.waitForFunction(() => !document.getElementById('peer-policy-allowance')?.disabled);
-        assert.equal(await page.locator('#peer-policy-allowance').inputValue(), '9', 'revalidation preserves the unsaved draft');
-        await page.evaluate(() => {
-            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-            document.dispatchEvent(new Event('visibilitychange'));
-        });
-        assert.equal(await page.locator('#peer-policy-modal').isVisible(), true, 'hiding the tab preserves the panel shell');
-        assert.equal(await page.locator('#peer-policy-allowance').inputValue(), '9');
-        assert.equal(await page.locator('.peer-policy-card').count(), 0);
-        await page.evaluate(() => {
-            delete document.hidden;
-            document.dispatchEvent(new Event('visibilitychange'));
-        });
-        await page.waitForFunction(() => !document.getElementById('peer-policy-allowance')?.disabled);
-        assert.equal(await page.locator('#peer-policy-allowance').inputValue(), '9');
-        await page.locator('#peer-policy-modal-close').click();
+        await page.locator('#peer-policy-modal').waitFor({state:'detached'});
+        assert.equal(await page.locator('.peer-policy-card').count(),0,'revocation clears private evidence');
+        assert.equal(await page.locator('#peer-policy-toolbar').isVisible(),false);
+        releaseRead?.(); releaseRead=null; hold=false;
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await page.locator('button[data-workspace="policy"]').click();
+        await page.locator('#peer-policy-mode-preview').waitFor();
+        await tab('settings');
+        await page.waitForFunction(()=>!document.getElementById('peer-policy-allowance')?.disabled);
+        assert.equal(await page.locator('#peer-policy-allowance').inputValue(),String(config.listener_allowance),'revoked unsaved private drafts are not retained');
+        await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+        await page.locator('#peer-policy-modal').waitFor({state:'detached'});
+        await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+        await page.locator('button[data-workspace="policy"]').click();
+        await page.locator('#peer-policy-mode-preview').waitFor();
+        await page.keyboard.press('Escape');
 
         // A late compact read cannot replace newer full evidence at the same revision.
         holdStatus = true;
@@ -381,7 +375,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         for (let i = 0; i < 50 && releaseStatus === null; i++) await page.waitForTimeout(10);
         assert.ok(releaseStatus);
         forcedState = 'paused';
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.waitForFunction(() => document.getElementById('peer-policy-badge')?.textContent === 'Preview · paused');
         releaseStatus(); releaseStatus = null; holdStatus = false;
         const compactReadsWhileOpen = statusReads, fullReadsWhileOpen = reads;
@@ -390,7 +384,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
         assert.ok(reads > fullReadsWhileOpen, 'the full snapshot poll owns status while the panel is open');
         assert.equal(await page.locator('#peer-policy-badge').textContent(), 'Preview · paused');
         forcedState = null;
-        await page.locator('#peer-policy-modal-close').click();
+        await page.keyboard.press('Escape');
 
         // The compact badge remains live with the panel closed and Quick Off reads a fresh revision.
         await page.waitForFunction(() => document.getElementById('peer-policy-badge')?.textContent.startsWith('Preview'));
@@ -414,7 +408,7 @@ export default async function assertPeerPolicy(browser, baseUrl) {
 
         // Explicit locking removes the shell and rejects late private reads.
         hold = true; holdStatus = true;
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         for (let i = 0; i < 30 && releaseRead === null; i++) await page.waitForTimeout(10);
         await page.locator('#admin-lock').evaluate(element => element.click());
         await page.locator('#peer-policy-modal').waitFor({ state: 'detached' });

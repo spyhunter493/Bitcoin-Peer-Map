@@ -16,11 +16,15 @@ Example dashboard using demo data.
 - Search and filter peers, view bandwidth rates, and export matches as CSV or JSON.
 - Record optional thirty-day history, inspect trends and diagnostics, and review
   in-app alerts and shared administrator views.
+- Follow a connection through its history and policy evidence in full-page
+  workspaces, inspect chart values, and compare inbound/outbound distribution.
+- Download validated administrator backups and restore into a fresh data volume.
 - Connect, disconnect, and ban peers from the dashboard.
 - Cache peer locations locally and control external GeoIP lookups.
 
 See the [dashboard guide](docs/dashboard.md) for controls and how to interpret
 peer data, and [monitoring](docs/monitoring.md) for opt-in history and shared views.
+See [recovery](docs/recovery.md) for saved-data backups and browser display exports.
 
 ## Requirements
 

@@ -207,7 +207,7 @@ test('all documented JSON endpoints are wired and removed endpoints stay absent'
     const { get, base } = await application(t);
     const schema = await (await get('/openapi.json')).json();
     for (const [path, methods] of Object.entries(schema.paths)) {
-        if (!path.startsWith('/api/') || path === '/api/stream/system') continue;
+        if (!path.startsWith('/api/') || ['/api/stream/system','/api/backups/download'].includes(path)) continue;
         for (const method of Object.keys(methods as object)) {
             const body = MONITORING_REQUESTS[path] ?? (path === '/api/config/outbound'
                 ? { preference: 'release_checks', enabled: false }
@@ -228,7 +228,10 @@ test('all documented JSON endpoints are wired and removed endpoints stay absent'
             const headers = { ...(managementRead ? { Authorization: `Bearer ${FIXTURE_ADMIN_TOKEN}` } : {}),
                 ...(method === 'post' ? { 'Content-Type': 'application/json', ...(path.endsWith('/logout') ? { Origin: base } : {}) } : {}) };
             const response = await get(path, { method: method.toUpperCase(), headers, ...(method === 'post' ? { body: JSON.stringify(body) } : {}) });
-            assert.equal(response.status, (methods as Record<string, {deprecated?: boolean}>)[method].deprecated ? 410 : 200, `${method} ${path}`); assert.ok(await response.json());
+            assert.equal(response.status, (methods as Record<string, {deprecated?: boolean}>)[method].deprecated ? 410 : 200, `${method} ${path}`);
+            const value = await response.json();
+            if (path === '/api/backups' && method === 'get') assert.ok(value === null || typeof value.id === 'string');
+            else assert.ok(value);
         }
     }
     for (const path of ['/api/changes', '/api/netspeed', '/api/update-check']) assert.equal((await get(path)).status, 404);
@@ -282,7 +285,9 @@ test('GeoIP setters require explicit booleans and return authoritative values', 
         }
     }
     t.mock.method(runtime, 'setGeoipDbOnly', () => { throw new Error('Settings disk is full'); });
-    assert.equal((await get('/api/geodb/db-only', { method: 'POST', body: '{"enabled":true}' })).status, 500);
+    const unavailable = await get('/api/geodb/db-only', { method: 'POST', body: '{"enabled":true}' });
+    assert.equal(unavailable.status, 503);
+    assert.equal((await unavailable.json()).code, 'management_unavailable');
     assert.equal(runtime.connectivity.snapshot().geo_db_only_mode, false);
 });
 test('RPC overload returns a retry hint without retrying a mutation', async t => {

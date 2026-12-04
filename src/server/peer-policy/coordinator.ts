@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http.ts';
+import { awaitCompletion } from '../await-completion.ts';
 import type { PeerInfo } from '../rpc-types.ts';
 import { RpcAuthenticationError, RpcBusyError, RpcError, RpcTransportError } from '../rpc.ts';
 import { object, type Rpc } from '../types.ts';
@@ -9,7 +10,7 @@ import { parsePolicyConfig, type PeerPolicyStore } from './store.ts';
 import {
     DEFAULT_POLICY_CONFIG, POLICY_LIMITS,
     type PolicyAttempt, type PolicyCandidate, type PolicyDocument, type PolicyEvaluation,
-    type PolicyEvent, type PolicyEventKind, type PolicyFailureGuard, type PolicySnapshot, type PolicyState, type PolicyStatus,
+    type PolicyEvent, type PolicyEventKind, type PolicyFailureGuard, type PolicySnapshot, type PolicyState, type PolicyStatus, type PolicyAuditEvent,
 } from './types.ts';
 
 const MINUTE = 60_000;
@@ -59,6 +60,31 @@ export class PeerPolicyCoordinator {
     private lastPreviewIdentity: string | null = null;
     private eventListeners=new Set<(event:PolicyEvent)=>void>();
     onEvent(listener:(event:PolicyEvent)=>void){this.eventListeners.add(listener);return()=>{this.eventListeners.delete(listener);};}
+    private auditListeners = new Set<(event: PolicyAuditEvent) => void>();
+    private auditContexts = new Map<string, Omit<PolicyAuditEvent, 'event'>>();
+    private dispatchPauses = 0;
+    private capturePauses = 0;
+    private deferredArrivals = new Map<string, PeerInfo>();
+    onAudit(listener: (event: PolicyAuditEvent) => void) { this.auditListeners.add(listener); return () => { this.auditListeners.delete(listener); }; }
+    async suspendDispatch(signal?: AbortSignal): Promise<() => void> {
+        signal?.throwIfAborted(); this.dispatchPauses++;
+        try { await awaitCompletion(this.work ?? Promise.resolve(), signal); signal?.throwIfAborted(); }
+        catch (error) { this.dispatchPauses--; throw error; }
+        let released = false;
+        return () => { if (released) return; released = true; this.dispatchPauses--; };
+    }
+    /** Backup keeps real observations alive; only their durable reconciliation waits. */
+    beginCapture(): () => void {
+        this.capturePauses++;
+        let released = false;
+        return () => {
+            if (released) return; released = true; this.capturePauses--;
+            if (!this.capturePauses) {
+                const arrivals = [...this.deferredArrivals.values()]; this.deferredArrivals.clear();
+                if (this.document.config.mode !== 'off' && !this.stopped && !this.persistenceError) this.reconcileDepartures(arrivals, this.wallClock());
+            }
+        };
+    }
     /** Structured fault classification for monitoring; expected observation pauses are not failures. */
     monitoringHealth(){const status=this.status();return{mode:status.mode,state:status.effective_state,failure:Boolean(this.persistenceError||this.document.state.failure_guard?.paused)};}
 
@@ -132,7 +158,11 @@ export class PeerPolicyCoordinator {
             this.observationError = null;
             const previousIdentities = this.latestIdentities;
             this.latestIdentities = new Set(peers.map(peer => policyIdentity(peer)));
-            this.reconcileDepartures(peers.filter(peer => !previousIdentities.has(policyIdentity(peer))), wall);
+            const arrivals = peers.filter(peer => !previousIdentities.has(policyIdentity(peer)));
+            if (this.capturePauses) {
+                for (const peer of arrivals) this.deferredArrivals.set(policyIdentity(peer), structuredClone(peer));
+                if (this.deferredArrivals.size > MAX_ENTRIES) { this.deferredArrivals.clear(); this.resetEvidence(); this.observationError = 'Peer evidence exceeded its bounded limits; observing again.'; }
+            } else this.reconcileDepartures(arrivals, wall);
         } catch {
             this.resetEvidence();
             this.observationError = 'Peer evidence is incomplete or exceeds policy limits; observing again.';
@@ -271,7 +301,7 @@ export class PeerPolicyCoordinator {
     /** Serialized and minute-throttled, including explicit invocations by tests. */
     evaluate(): Promise<void> {
         if (this.work) return this.work;
-        if (this.stopped || this.document.config.mode === 'off' || this.persistenceError || !this.dependencies.managementEnabled || this.document.state.failure_guard?.paused) return Promise.resolve();
+        if (this.stopped || this.dispatchPauses || this.capturePauses || this.document.config.mode === 'off' || this.persistenceError || !this.dependencies.managementEnabled || this.document.state.failure_guard?.paused) return Promise.resolve();
         const now = this.clock();
         if (this.lastEvaluate !== null && now >= this.lastEvaluate && now - this.lastEvaluate < MINUTE) return Promise.resolve();
         this.lastEvaluate = now;
@@ -330,7 +360,7 @@ export class PeerPolicyCoordinator {
         if (!candidate || this.nextActionAt(this.wallClock()) > this.wallClock()) return;
         if (this.document.config.mode === 'preview') {
             if (candidate.identity !== this.lastPreviewIdentity) {
-                this.appendEvent('would_disconnect', candidate.peer.id, candidate.host, 'Listener allowance exceeded; Preview only.');
+                this.appendEvent('would_disconnect', candidate.peer.id, candidate.host, 'Listener allowance exceeded; Preview only.', candidate.peer);
                 this.lastPreviewIdentity = candidate.identity;
             }
             return;
@@ -340,7 +370,7 @@ export class PeerPolicyCoordinator {
         const previousObservation = this.observer.lastObservedAt;
         const refreshed = await this.dependencies.refreshPeers();
         if (!this.validTime(this.clock(), this.wallClock())) return;
-        if (signal.aborted || !refreshed || this.document.revision !== revision || this.epoch !== epoch || this.pauseReason(this.clock())) return;
+        if (signal.aborted || this.dispatchPauses || this.capturePauses || !refreshed || this.document.revision !== revision || this.epoch !== epoch || this.pauseReason(this.clock())) return;
         // The canonical refresh can coalesce work whose RPC observation was
         // already published while GeoIP hydration is still finishing. Only a
         // genuinely newer RPC arrival can revalidate this selected connection.
@@ -355,7 +385,7 @@ export class PeerPolicyCoordinator {
         };
         this.writeState({ ...this.document.state,
             attempts: [...this.document.state.attempts, attempt],
-            events: [...this.document.state.events, this.event('requested', attempt.peer_id, attempt.address, 'Listener allowance exceeded; disconnect requested.', attempt.id)],
+            events: [...this.document.state.events, this.auditEvent('requested', attempt, 'Listener allowance exceeded; disconnect requested.', current.peer, attempt.id)],
             last_wall_time: this.wallClock(),
         });
         if (this.persistenceError || signal.aborted || this.document.revision !== revision || this.epoch !== epoch || this.document.config.mode !== 'automatic') return;
@@ -376,10 +406,10 @@ export class PeerPolicyCoordinator {
             reason: paused ? 'Automatic cleanup paused after definite RPC failures. Save Preview to start a fresh trial before resuming.' : null };
         this.writeState({ ...this.document.state,
             attempts: this.document.state.attempts.map(item => item.id === attempt.id ? { ...item, outcome } : item),
-            events: [...this.document.state.events, this.event(outcome, attempt.peer_id, attempt.address,
+            events: [...this.document.state.events, this.auditEvent(outcome, attempt,
                 outcome === 'succeeded' ? 'Disconnect RPC accepted; awaiting a later peer observation.' :
                     outcome === 'failed' ? 'Disconnect RPC failed; the attempt budget remains reserved.' :
-                        'Disconnect outcome is uncertain; the attempt will not be retried blindly.'),
+                        'Disconnect outcome is uncertain; the attempt will not be retried blindly.', current.peer),
                 ...(paused && !previousGuard?.paused ? [this.event('paused', null, null, guard.reason!)] : [])],
             last_wall_time: this.wallClock(),
             failure_guard: guard,
@@ -398,9 +428,17 @@ export class PeerPolicyCoordinator {
     private event(kind: PolicyEventKind, peerId: number | null, address: string | null, reason: string, id: string = randomUUID()): PolicyEvent {
         return { id, time: this.wallClock(), peer_id: peerId, address, kind, reason };
     }
+    private auditEvent(kind: PolicyEventKind, attempt: PolicyAttempt, reason: string, target: PeerInfo | null = null, id: string = randomUUID()): PolicyEvent {
+        const event = this.event(kind, attempt.peer_id, attempt.address, reason, id);
+        this.auditContexts.set(event.id, { action_id: attempt.id, target: target ? structuredClone(target) : null });
+        while (this.auditContexts.size > 2000) this.auditContexts.delete(this.auditContexts.keys().next().value!);
+        return event;
+    }
 
-    private appendEvent(kind: PolicyEventKind, peerId: number | null, address: string | null, reason: string): void {
-        this.writeState({ ...this.document.state, events: [...this.document.state.events, this.event(kind, peerId, address, reason)], last_wall_time: this.wallClock() });
+    private appendEvent(kind: PolicyEventKind, peerId: number | null, address: string | null, reason: string, target: PeerInfo | null = null): void {
+        const event = this.event(kind, peerId, address, reason);
+        this.auditContexts.set(event.id, { action_id: null, target: target ? structuredClone(target) : null });
+        this.writeState({ ...this.document.state, events: [...this.document.state.events, event], last_wall_time: this.wallClock() });
     }
 
     private reconcileDepartures(arrivals: PeerInfo[], wall: number): void {
@@ -422,9 +460,9 @@ export class PeerPolicyCoordinator {
         this.writeState({ ...this.document.state,
             attempts: this.document.state.attempts.map(attempt => ({ ...attempt,
                 ...(ids.has(attempt.id) ? { departure_observed: true } : {}), ...(returnedIds.has(attempt.id) ? { return_observed: true } : {}) })),
-            events: [...this.document.state.events, ...departed.map(attempt => this.event('departure_observed', attempt.peer_id, attempt.address,
+            events: [...this.document.state.events, ...departed.map(attempt => this.auditEvent('departure_observed', attempt,
                 'Departure observed after request; its cause is not established.')),
-                ...returned.map(attempt => this.event('same_host_return', attempt.peer_id, attempt.address,
+                ...returned.map(attempt => this.auditEvent('same_host_return', attempt,
                     'A different connection was observed at the same host after departure; shared addresses do not establish peer identity.'))], last_wall_time: wall,
         });
     }
@@ -450,7 +488,12 @@ export class PeerPolicyCoordinator {
             const previousIds=new Set(this.document.state.events.map(event=>event.id));
             this.store.updateState({ ...state, events: state.events.filter(item => wall - item.time < RETENTION).slice(-MAX_EVENTS) });
             this.document = this.store.snapshot();
-            for(const event of this.document.state.events)if(!previousIds.has(event.id))for(const listener of this.eventListeners){try{listener(structuredClone(event));}catch{/* Observational consumers cannot affect policy decisions. */}}
+            for (const event of this.document.state.events) if (!previousIds.has(event.id)) {
+                for (const listener of this.eventListeners) { try { listener(structuredClone(event)); } catch { /* Observers cannot affect authority. */ } }
+                const context = this.auditContexts.get(event.id) ?? { action_id: null, target: null };
+                this.auditContexts.delete(event.id);
+                for (const listener of this.auditListeners) { try { listener(structuredClone({ event, ...context })); } catch { /* Observers cannot affect authority. */ } }
+            }
         } catch {
             this.persistenceError = 'Policy storage write failed; automatic actions are disabled.';
             this.cancelPending();

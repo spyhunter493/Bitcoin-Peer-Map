@@ -59,8 +59,8 @@ export default async function assertSharedDialogs(browser, baseUrl) {
         assert.equal(await page.locator('#antarctica-modal-overlay').count(), 0);
         await page.waitForFunction(() => window.dialogMapDraws.worldmap >= 3);
 
-        // Every HUD entry point supports native button activation and the same
-        // named dialog, complete focus cycle, and return to its own trigger.
+        // HUD shortcuts open the same full-page Metrics surface through native
+        // keyboard activation. Workspace navigation remains freely focusable.
         const displayRows = [
             ['mo-row-netin', 'P2P ↓ (Download rate)'],
             ['mo-row-netout', 'P2P ↑ (Upload rate)'],
@@ -72,49 +72,42 @@ export default async function assertSharedDialogs(browser, baseUrl) {
             assert.equal(await entry.count(), 1, `${id} is exposed as a button`);
             assert.equal(await entry.evaluate(element => element.tagName), 'BUTTON');
             assert.equal(await entry.getAttribute('type'), 'button');
-            assert.equal(await entry.getAttribute('aria-haspopup'), 'dialog');
             assert.equal(await entry.getAttribute('aria-controls'), 'system-info-modal');
             for (const key of ['Enter', 'Space']) {
                 await entry.focus();
                 await page.keyboard.press(key);
-                const dialog = page.getByRole('dialog', { name: 'Node Metrics', exact: true });
-                await dialog.waitFor();
-                assert.equal(await dialog.count(), 1);
-                assert.equal(await dialog.getAttribute('aria-modal'), 'true');
-                await assertFits(page, '#system-info-modal [role="dialog"]');
+                const surface = page.locator('#system-info-modal.workspace-surface');
+                await surface.waitFor({ state: 'visible' });
+                assert.equal(await surface.count(), 1);
+                assert.equal(await surface.locator('[role="dialog"]').count(), 0);
+                assert.equal(await page.locator('[data-node-tool="metrics"]').getAttribute('aria-selected'), 'true');
+                await assertFits(page, '#system-info-modal');
                 if (id === 'mo-row-peers' && key === 'Enter') {
                     await assertNoBackdropBlur(page, '#system-info-modal');
                     await assertBackgroundPaused(page, 'opening Node Metrics stops all background canvas redraws');
                 }
-                const close = dialog.getByRole('button', { name: 'Close Node Metrics', exact: true });
-                assert.equal(await close.evaluate(element => element === document.activeElement), true);
-
+                const first = surface.getByRole('checkbox', { name: displayRows[0][1], exact: true });
+                await first.focus();
                 for (const [target, label] of displayRows) {
-                    await page.keyboard.press('Tab');
-                    const checkbox = dialog.getByRole('checkbox', { name: label, exact: true });
+                    const checkbox = surface.getByRole('checkbox', { name: label, exact: true });
                     assert.equal(await checkbox.evaluate(element => element === document.activeElement), true);
                     if (target === 'mo-row-netin') {
                         await page.keyboard.press('Space');
                         assert.equal(await checkbox.isChecked(), false);
-                        assert.equal(await page.locator(`#${target}`).isVisible(), false);
+                        assert.equal(await page.locator(`#${target}`).evaluate(element => element.style.display), 'none');
                         await page.keyboard.press('Space');
                         assert.equal(await checkbox.isChecked(), true);
-                        assert.equal(await page.locator(`#${target}`).isVisible(), true);
+                        assert.equal(await page.locator(`#${target}`).evaluate(element => element.style.display), '');
                     }
+                    if (target !== displayRows.at(-1)[0]) await page.keyboard.press('Tab');
                 }
-                await page.keyboard.press('Tab');
-                assert.equal(await close.evaluate(element => element === document.activeElement), true, 'Tab wraps to Close');
-                for (const [, label] of displayRows.toReversed()) {
-                    await page.keyboard.press('Shift+Tab');
-                    assert.equal(await dialog.getByRole('checkbox', { name: label, exact: true }).evaluate(element => element === document.activeElement), true);
-                }
-                await page.keyboard.press('Shift+Tab');
-                assert.equal(await close.evaluate(element => element === document.activeElement), true, 'Shift+Tab wraps to Close');
-                await entry.evaluate(element => element.focus());
-                assert.equal(await dialog.evaluate(element => element.contains(document.activeElement)), true, 'focus cannot leave Node Metrics');
+                const dashboard = page.locator('#workspace-nav [data-workspace="dashboard"]');
+                await dashboard.focus();
+                assert.equal(await dashboard.evaluate(element => element === document.activeElement), true, 'workspace surfaces do not trap focus');
                 await page.keyboard.press('Escape');
-                await dialog.waitFor({ state: 'detached' });
-                assert.equal(await entry.evaluate(element => element === document.activeElement), true, `${id} regains focus after ${key}`);
+                await surface.waitFor({ state: 'detached' });
+                await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
+                assert.equal(await entry.isVisible(), true, `${id} is available again after ${key}`);
             }
         }
         const trigger = page.locator('#mo-row-peers');
@@ -123,17 +116,19 @@ export default async function assertSharedDialogs(browser, baseUrl) {
         const retainedToggle = await page.locator('.si-dash-toggle').first().elementHandle();
         assert.ok(retainedToggle);
         const preference = await page.evaluate(() => localStorage.getItem('bpm.system.display'));
-        await page.locator('#system-info-close').click();
-        assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#system-info-modal', { state: 'detached' });
         await retainedToggle.evaluate(element => {
             element.checked = false;
             element.dispatchEvent(new Event('change', { bubbles: true }));
         });
-        assert.equal(await page.locator('#mo-row-netin').isVisible(), true, 'closed dialog controls no longer change the HUD');
+        assert.equal(await page.locator('#mo-row-netin').isVisible(), true, 'closed surface controls no longer change the HUD');
         assert.equal(await page.evaluate(() => localStorage.getItem('bpm.system.display')), preference, 'closing disposes preference listeners');
         await retainedToggle.dispose();
         await trigger.click();
         await page.locator('#system-info-modal').click({ position: { x: 2, y: 2 } });
+        assert.equal(await page.locator('#system-info-modal').isVisible(), true, 'workspace content is not a dismissal backdrop');
+        await page.keyboard.press('Escape');
         await page.waitForSelector('#system-info-modal', { state: 'detached' });
 
         // Exercise the shared controller independently, including hidden controls,

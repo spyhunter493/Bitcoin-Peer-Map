@@ -46,7 +46,7 @@ export default async function assertSavedViews(browser, baseUrl) {
     async function unlock(page) {
         await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
         await page.locator('#peer-tbody tr[data-id]').first().waitFor();
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#admin-token-input').fill(admin); await page.locator('#admin-token-submit').click();
         await page.waitForFunction(() => document.getElementById('peer-policy-status')?.textContent.includes('Preview only'));
     }
@@ -127,7 +127,7 @@ export default async function assertSavedViews(browser, baseUrl) {
         await other.keyboard.press('Escape');
         await second.close(); second = null;
 
-        await page.locator('#btn-inbound-policy').click();
+        await page.locator('button[data-workspace="policy"]').click();
         await page.locator('#peer-policy-tab-connections').click();
         await page.locator('#peer-policy-search').fill('Wallet');
         await page.locator('#peer-policy-filter-status').selectOption('observing');

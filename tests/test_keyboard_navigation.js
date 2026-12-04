@@ -98,9 +98,9 @@ export default async function assertKeyboardNavigation(browser, baseUrl) {
         await page.waitForSelector('#pn-sub-tooltip', { state: 'hidden' });
         assert.equal(await page.locator(privateCategory).evaluate(button => button === document.activeElement), true);
         await activate('#peer-tbody tr[data-id="101"] button[data-action="details"]');
-        await page.waitForSelector('.pn-big-popup.visible');
+        await page.locator('#workspace-inspector:not([hidden])').waitFor();
         await page.keyboard.press('Escape');
-        await page.waitForSelector('.pn-big-popup', { state: 'detached' });
+        await page.locator('#workspace-inspector:not([hidden])').waitFor({state:'hidden'});
         assert.equal(await page.locator('#disconnect-dialog').count(), 0);
         await activate('#pn-detail-close');
         await page.waitForFunction(() => !document.body.classList.contains('private-net-mode'));

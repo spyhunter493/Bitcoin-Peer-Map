@@ -435,7 +435,7 @@ export function create(options, getNavigation) {
             } else if (summaryPeers !== null) {
                 getNavigation().summaryPreviewSummaryLines(summaryPeers);
             } else if (options.state.activeNetwork) {
-                const networkPeers = options.getDashboard().peers
+                const networkPeers = BPMDistributionData.scopeDirection(options.getDashboard().peers, options.state.direction)
                     .filter(peer => peer.network === options.state.activeNetwork).map(peer => peer.id);
                 getNavigation().summaryPreviewSummaryLines(networkPeers);
             } else {
@@ -498,6 +498,7 @@ export function create(options, getNavigation) {
      * @param {string} source
      * @param {number[]} [groupPeerIds] */
     function openPeerDetailPanel(peer, source, groupPeerIds) {
+        if (options.hooks.inspectPeer) { options.hooks.inspectPeer(peer, { source, groupPeerIds }); return; }
         var asNum = BPMDistributionData.parseAsNumber(peer.as);
         var provColor = asNum ? options.actions.getColorForAsNum(asNum) : '#6e7681';
         if (!options.state.donutFocused) {
@@ -590,7 +591,7 @@ export function create(options, getNavigation) {
 
         var result = options.getNetworkPanel().render({
             panelElement: panelEl,
-            peers: options.getDashboard().peers,
+            peers: BPMDistributionData.scopeDirection(options.getDashboard().peers, options.state.direction),
             segments: options.getSegments(),
             networkKey: netKey,
             isRefresh: isRefresh,

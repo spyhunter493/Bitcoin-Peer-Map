@@ -12,6 +12,7 @@ import { create as createLifecycle } from '../core/lifecycle.js';
  * distribution: ReturnType<typeof import('../distribution/controller.js').create>;
  * mapView: import('../types').MapView; settings: import('../types').AdvancedSettings;
  * onAction: (action: import('../types').PrivateNetworkAction) => void;
+ * onInspectPeer?: (peer:import('../types').Peer, origin?:unknown)=>void;
  * document?: Document; clock?: Parameters<typeof createLifecycle>[0]; nowSeconds?: () => number;
  * }} options */
 export function create(options) {
@@ -33,12 +34,20 @@ export function create(options) {
             else if (action.type === 'table') options.onAction({ type: 'table' });
         },
     });
-    const privatePopup = peerDetail.create({
+    const detailPopup = peerDetail.create({
         getPeers: () => options.dashboard.peers, privateNetwork: true,
         document, clock: options.clock, getNowSeconds: options.nowSeconds,
         connectionTypeLabels: connectionTypes, serviceFlags,
         onRequestClose: () => controls.closePopup(),
         onDisconnect: (peerId, network) => options.onAction({ type: 'disconnect', peerId, network }),
+    });
+    const privatePopup = Object.freeze({ ...detailPopup,
+        /** @param {Parameters<typeof detailPopup.openPeer>} args */
+        openPeer(...args) {
+            const peer = options.dashboard.byId.get(args[0]);
+            if (peer && options.onInspectPeer) { options.onInspectPeer(peer, { source: args[1] }); return null; }
+            return detailPopup.openPeer(...args);
+        },
     });
     function init() {
         if (initialized) return;

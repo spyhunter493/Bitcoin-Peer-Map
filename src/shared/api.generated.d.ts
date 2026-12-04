@@ -919,6 +919,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History Connections
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.
+         */
+        get: operations["get_api_history_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History Connection
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.
+         */
+        get: operations["get_api_history_connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/policy-outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detailed Policy Outcomes
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.
+         */
+        get: operations["get_api_history_policy_outcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/policy-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Policy Attempts
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.
+         */
+        get: operations["get_api_history_policy_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/markers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History Markers
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin.
+         */
+        get: operations["get_api_history_markers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/inspection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Current Connection
+         * @description Administrator-only in every viewing mode. GET/HEAD and errors are private, no-store. Authentication precedes parsing and storage work. Cookie-authenticated mutations require the matching browser Origin. Read-only cached inspection. A connection mismatch or stale snapshot returns409 without probing RPC.
+         */
+        post: operations["post_api_history_inspection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup status
+         * @description Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.
+         */
+        get: operations["get_backup_status"];
+        put?: never;
+        /**
+         * Create backup
+         * @description Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.
+         */
+        post: operations["post_create_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete backup
+         * @description Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.
+         */
+        post: operations["post_delete_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download backup
+         * @description Administrator-only application recovery. Authentication precedes parsing, capture and streaming. Responses and errors are private, no-store. Cookie-authenticated mutations require a matching browser Origin.
+         */
+        get: operations["get_download_backup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1691,6 +1875,11 @@ export interface components {
             address: string | null;
             peer_id: number | null;
             reason: string;
+            connection_id?: string | null;
+            action_id?: string | null;
+            host?: string | null;
+            /** @enum {string} */
+            linkage?: "exact_connection" | "snapshot_target" | "same_address" | "legacy_unlinked" | "ambiguous";
         };
         HistoryCoverage: {
             recording: boolean;
@@ -1715,14 +1904,17 @@ export interface components {
             };
             rx_bps: number | null;
             tx_bps: number | null;
+            sample_count?: number;
+            expected_samples?: number;
+            partial?: boolean;
         };
         HistoryTrends: {
             buckets: components["schemas"]["HistoryBucket"][];
             coverage: components["schemas"]["HistoryCoverage"];
         };
         HistorySummary: {
-            /** @enum {string} */
-            window: "1h" | "24h" | "7d" | "30d";
+            /** @enum {string|null} */
+            window: "1h" | "24h" | "7d" | "30d" | null;
             accepted_requests: number;
             observed_departures: number;
             same_host_returns: number;
@@ -1797,6 +1989,7 @@ export interface components {
                 failure: boolean;
             };
             recorder: components["schemas"]["RecorderHealth"];
+            operations?: components["schemas"]["OperationalDiagnostics"];
         };
         KeepAnnotation: {
             address: string;
@@ -1894,6 +2087,182 @@ export interface components {
             /** @enum {string} */
             operation: "delete";
             id: string;
+        };
+        HistoryConnection: {
+            id: string;
+            epoch_id: string;
+            address: string;
+            host: string;
+            network: string;
+            connection_type: string;
+            transport: string;
+            software: string;
+            peer_id: number;
+            reported_connected_at: number;
+            first_observed_at: number;
+            last_observed_at: number;
+            /** @enum {string} */
+            direction: "inbound" | "outbound";
+            baseline: boolean;
+            departure_observed_at: number | null;
+            departure_lower_at: number | null;
+            ended_at: number | null;
+            end_reason: string | null;
+            return_connection_id: string | null;
+            return_observed_at: number | null;
+            return_ambiguous: boolean;
+            ambiguity_observed_at?: number | null;
+        };
+        HistoryAction: {
+            id: string;
+            /** @enum {string} */
+            source: "manual" | "policy";
+            kind: string;
+            requested_at: number;
+            outcome_at: number | null;
+            /** @enum {string} */
+            outcome: "requested" | "succeeded" | "failed" | "uncertain";
+            connection_id: string | null;
+            host: string | null;
+            address: string | null;
+            peer_id: number | null;
+            epoch_id: string | null;
+            /** @enum {string} */
+            linkage: "exact_connection" | "snapshot_target" | "same_address" | "legacy_unlinked" | "ambiguous";
+        };
+        HistoryConnectionsPage: {
+            connections: components["schemas"]["HistoryConnection"][];
+            next_cursor: string | null;
+            coverage: components["schemas"]["HistoryCoverage"];
+        };
+        HistoryAttemptsPage: {
+            attempts: components["schemas"]["HistoryAction"][];
+            next_cursor: string | null;
+            coverage: components["schemas"]["HistoryCoverage"];
+        };
+        HistoryInspection: {
+            connection: components["schemas"]["HistoryConnection"] | null;
+            recording: boolean;
+            observed_at: number;
+            /** @enum {string} */
+            linkage: "exact_connection" | "unavailable";
+        };
+        HistoryInspectionRequest: {
+            id: number;
+            addr: string;
+            conntime: number;
+            network: string;
+            inbound: boolean;
+            connection_type: string;
+            transport_protocol_type: string | null;
+            session_id: string | null;
+        };
+        PolicyOutcomeReport: {
+            from: number;
+            to: number;
+            linkage_started_at: number | null;
+            coverage: components["schemas"]["HistoryCoverage"];
+            requests: {
+                requested: number;
+                accepted: number;
+                failed: number;
+                uncertain: number;
+                pending: number;
+                legacy_unlinked: number;
+            };
+            cohorts: {
+                targets: number;
+                departed: number;
+                returned: number;
+                none_yet: number;
+                ambiguous: number;
+                censored: number;
+            };
+            return_bands: {
+                under_5m: number;
+                from_5m_to_30m: number;
+                from_30m_to_1h: number;
+                over_1h: number;
+            };
+            horizons: {
+                seconds: number;
+                eligible: number;
+                returned: number;
+                no_return_observed: number;
+                excluded: number;
+            }[];
+        };
+        HistoryMarker: {
+            time: number;
+            end_time: number;
+            /** @enum {string} */
+            kind: "policy" | "alert" | "gap";
+            count: number;
+            label: string;
+        };
+        HistoryMarkers: {
+            markers: components["schemas"]["HistoryMarker"][];
+            coverage: components["schemas"]["HistoryCoverage"];
+        };
+        StorageStatistics: {
+            database_bytes: number;
+            wal_bytes: number;
+            shm_bytes: number;
+            page_size: number;
+            allocated_pages: number;
+            reusable_pages: number;
+            events: number;
+            buckets: number;
+            connections: number;
+            actions: number;
+            intervals: number;
+            event_limit: number;
+            bucket_limit: number;
+            connection_limit: number;
+            action_limit: number;
+            interval_limit: number;
+            database_limit_bytes: number;
+            wal_limit_bytes: number;
+            oldest_at: number | null;
+            coverage_shortened: boolean;
+            checkpoint_blocked: boolean;
+        };
+        OperationalDiagnostics: {
+            sampled_at: number | null;
+            stale: boolean;
+            error: string | null;
+            process: {
+                rss_bytes: number;
+                heap_used_bytes: number;
+                heap_total_bytes: number;
+                heap_limit_bytes: number;
+                event_loop_p95_ms: number;
+            } | null;
+            volume: {
+                total_bytes: number;
+                available_bytes: number;
+                free_bytes: number;
+            } | null;
+            storage: components["schemas"]["StorageStatistics"] | null;
+        };
+        BackupJob: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "preparing" | "capturing" | "packaging" | "ready" | "failed" | "cancelled";
+            created_at: number;
+            expires_at: number | null;
+            bytes: number | null;
+            error: string | null;
+        };
+        BackupCreate: Record<string, never>;
+        BackupDelete: {
+            /** Format: uuid */
+            id: string;
+        };
+        BackupDeleted: {
+            /** @enum {boolean} */
+            success: true;
         };
     };
     responses: {
@@ -2061,6 +2430,21 @@ export type AlertSettingsUpdate = components['schemas']['AlertSettingsUpdate'];
 export type AlertAcknowledge = components['schemas']['AlertAcknowledge'];
 export type AnnotationUpdate = components['schemas']['AnnotationUpdate'];
 export type SavedViewUpdate = components['schemas']['SavedViewUpdate'];
+export type HistoryConnection = components['schemas']['HistoryConnection'];
+export type HistoryAction = components['schemas']['HistoryAction'];
+export type HistoryConnectionsPage = components['schemas']['HistoryConnectionsPage'];
+export type HistoryAttemptsPage = components['schemas']['HistoryAttemptsPage'];
+export type HistoryInspection = components['schemas']['HistoryInspection'];
+export type HistoryInspectionRequest = components['schemas']['HistoryInspectionRequest'];
+export type PolicyOutcomeReport = components['schemas']['PolicyOutcomeReport'];
+export type HistoryMarker = components['schemas']['HistoryMarker'];
+export type HistoryMarkers = components['schemas']['HistoryMarkers'];
+export type StorageStatistics = components['schemas']['StorageStatistics'];
+export type OperationalDiagnostics = components['schemas']['OperationalDiagnostics'];
+export type BackupJob = components['schemas']['BackupJob'];
+export type BackupCreate = components['schemas']['BackupCreate'];
+export type BackupDelete = components['schemas']['BackupDelete'];
+export type BackupDeleted = components['schemas']['BackupDeleted'];
 export type ResponseCrossOriginRequest = components['responses']['CrossOriginRequest'];
 export type ResponseAdminRequired = components['responses']['AdminRequired'];
 export type ResponseAdminRateLimited = components['responses']['AdminRateLimited'];
@@ -3629,6 +4013,13 @@ export interface operations {
                 source?: "peer" | "manual" | "policy";
                 kind?: string;
                 search?: string;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
+                host?: string;
+                connection_id?: string;
+                action_id?: string;
             };
             header?: never;
             path?: never;
@@ -3690,6 +4081,10 @@ export interface operations {
         parameters: {
             query?: {
                 window?: "1h" | "24h" | "7d" | "30d";
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -3751,6 +4146,10 @@ export interface operations {
         parameters: {
             query?: {
                 window?: "1h" | "24h" | "7d" | "30d";
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -4316,6 +4715,661 @@ export interface operations {
             };
             401: components["responses"]["AdminRequired"];
             403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_api_history_connections: {
+        parameters: {
+            query?: {
+                window?: "1h" | "24h" | "7d" | "30d";
+                limit?: number;
+                cursor?: string;
+                source?: "peer" | "manual" | "policy";
+                kind?: string;
+                search?: string;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
+                host?: string;
+                connection_id?: string;
+                action_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryConnectionsPage"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_api_history_connection: {
+        parameters: {
+            query: {
+                connection_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryConnection"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_api_history_policy_outcomes: {
+        parameters: {
+            query?: {
+                window?: "1h" | "24h" | "7d" | "30d";
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyOutcomeReport"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_api_history_policy_attempts: {
+        parameters: {
+            query?: {
+                window?: "1h" | "24h" | "7d" | "30d";
+                limit?: number;
+                cursor?: string;
+                source?: "peer" | "manual" | "policy";
+                kind?: string;
+                search?: string;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
+                host?: string;
+                connection_id?: string;
+                action_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryAttemptsPage"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_api_history_markers: {
+        parameters: {
+            query?: {
+                window?: "1h" | "24h" | "7d" | "30d";
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                from?: number;
+                /** @description Absolute epoch seconds; provide from and to together, omit window, maximum span30days; interval[from,to). */
+                to?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryMarkers"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_api_history_inspection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryInspectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryInspection"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_backup_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupJob"] | null;
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_create_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupJob"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_delete_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupDeleted"];
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Revision conflict; reload without replaying the edit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AdminRateLimited"];
+            /** @description Feature or persistence is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Policy availability or HTTP request failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_download_backup: {
+        parameters: {
+            query: {
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful administrator-only response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["AdminRequired"];
+            403: components["responses"]["CrossOriginRequest"];
+            /** @description Backup is missing, expired or not ready. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Revision conflict; reload without replaying the edit. */
             409: {
                 headers: {

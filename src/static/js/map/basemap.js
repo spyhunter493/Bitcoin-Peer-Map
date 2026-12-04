@@ -5,6 +5,7 @@ import * as mapTools from './geometry.js';
  * 'mapView' | 'view' | 'basemapCanvas' | 'baseCtx' | 'config' | 'preferences' | 'fetchJson'> & {
  * getDpr(): number;
  * getWrapOffsetsFor(view: import('../types').Camera, margin: number): number[];
+ * onInvalidate?: () => void;
  * }} Options */
 
 /** Owns geography loading and cached basemap rendering.
@@ -151,6 +152,7 @@ export function create(options) {
     const ensureZoomDetailLoaded = mapDataLoader.ensureZoomDetailLoaded;
 
     function markBasemapDirty() {
+        options.onInvalidate?.();
         basemapDirty = true;
     }
 

@@ -9,6 +9,8 @@ export interface PolicyPeer {
 }
 export type PolicyEventKind = 'would_disconnect' | 'requested' | 'succeeded' | 'failed' | 'uncertain' | 'departure_observed' | 'same_host_return' | 'paused' | 'skipped';
 export interface PolicyEvent { id: string; time: number; peer_id: number | null; address: string | null; kind: PolicyEventKind; reason: string }
+/** Post-commit observational context; never persisted in the authority document. */
+export interface PolicyAuditEvent { event: PolicyEvent; action_id: string | null; target: PeerInfo | null }
 export interface PolicyAttempt {
     id: string; time: number; peer_id: number; address: string; identity: string;
     outcome: 'requested' | 'succeeded' | 'failed' | 'uncertain';

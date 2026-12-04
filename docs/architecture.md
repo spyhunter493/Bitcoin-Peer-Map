@@ -14,6 +14,9 @@ See [Development](development.md) for setup and checks, and the
 | [`src/static/js/`](../src/static/js/) | Browser modules for map, peers, node, distribution and settings |
 | [`src/templates/`](../src/templates/) | Dashboard HTML |
 | [`src/shared/api.generated.d.ts`](../src/shared/api.generated.d.ts) | Generated HTTP contract types |
+| [`src/server/monitoring/`](../src/server/monitoring/) | Passive session/action linkage, bounded history worker, reports and cached operations |
+| [`src/server/backup/`](../src/server/backup/) | Allowlisted snapshot envelope, dedicated capture/package workers and offline restore |
+| [`src/static/js/workspace/`](../src/static/js/workspace/) | Section lifecycle, authenticated navigation context and shared inspector |
 | [`tests/server/`](../tests/server/) / [`tests/unit/`](../tests/unit/) | Backend / frontend unit tests |
 | [`tests/layout_server.ts`](../tests/layout_server.ts) | API fixtures for browser tests |
 
@@ -37,6 +40,18 @@ The frontend uses native ES modules with one entrypoint,
 polling, HTTP, formatting and modal helpers from `core/`. Peer views read one
 current snapshot and resolve pinned filters against it. Public and private peer
 details share interactions and cleanup.
+
+Primary workspaces are Dashboard, Peers, Inbound policy, Monitoring and Node
+tools. Dashboard stays mounted while other sections are open. The Peers workspace
+and dashboard share one table DOM/controller rather than independent copies.
+The inspector has a viewing-access Overview and administrator-only Timeline,
+Policy, and Keep/notes sections. Small forms, authentication and confirmations
+continue to use dialogs.
+
+Section/tab names and opaque entry keys may enter browser history. Selected peer
+identities, filters, searches, scroll positions and private response caches stay
+in authenticated memory and are cleared on revocation. Generation and abort
+checks reject responses from an obsolete section or inspector selection.
 
 | Area | Ownership |
 | --- | --- |
@@ -107,6 +122,70 @@ reads consume bounded cached signals rather than initiating RPC or filesystem
 probes. The authoritative policy document remains separate from monitoring,
 annotations, and saved-view preferences.
 
+### Observation and report identity
+
+The history tracker receives a canonical observation before the policy's passive
+consumer. Its opaque connection IDs belong to one continuous observation epoch
+and are assigned against the complete observed connection tuple. Raw session IDs are not
+persisted as historical references. A peer ID or host alone cannot join a live
+selection to an old connection. First observation and node-reported connection
+time remain separate. Missing identity, gaps, restarts, clock changes, write loss
+and recording pauses break continuity without inventing departures.
+
+Manual operations generate one action ID per lifecycle. The policy emits a
+separate enriched audit hook only after its existing durable state commit;
+exceptions in an audit consumer cannot alter policy decisions. Audit context is
+not added to the strict policy authority JSON. Cached manual targets and freshly
+revalidated policy targets have different linkage labels. An outcome recorded
+without its request does not manufacture a request time or target connection.
+
+History SQLite schema 2 adds nullable event linkage and indexed bounded connection,
+action and observation-interval rows in one transaction. Version 1 records remain
+readable and unlinked. Exact legacy host search may normalize a literal address;
+it must never infer session/action membership. A failed migration rolls back and
+degrades optional monitoring without wiping saved history or policy state.
+
+Detailed Results selects requests in `[from,to)` and deduplicates target
+connections. Horizon denominators require their whole continuously retained
+follow-up, including early returns. The first cohort-specific interruption ends
+follow-up; later recovery does not extend it. Shared-host ambiguity and absent
+linkage remain explicit. Return delays are observation times, not causal estimates
+or a measure of slots saved. See [Monitoring](monitoring.md) for user semantics.
+
+Cardinality and storage-pressure pruning selects historical rows rather than
+insertion-age prefixes that could contain long-lived active connections. Open
+intervals and live references are protected; closed epoch-end metadata is
+materialized before interval retention deletes its row. Each affected scope
+records its actual lost-data boundary before global deletion. Failure to relieve
+protected-data pressure pauses optional recording visibly. The bounded pending
+return index closes the passive history epoch on exhaustion instead of silently
+forgetting targets; horizons completed before that boundary remain usable.
+
+Absolute history cursors are versioned, filter/range-bound and carry a sequence
+watermark. Relative-window clients retain numeric cursors. Trend aggregation is
+bounded to 1,000 buckets; markers are bounded to 200 grouped activity observations.
+Null traffic and incomplete samples retain their meaning instead of becoming
+zeros. Query and retention work remain in the SQLite worker.
+
+### Cached operations and coherent capture
+
+Operational sampling runs every 60 seconds and is stale after 120 seconds. It
+separates BPM process memory/event-loop delay, BPM data-volume free space and
+SQLite pages/row caps from Bitcoin RPC/node health. HTTP reads consume cached
+samples; they do not initiate probes, filesystem walks, integrity scans or cleanup.
+Diagnostic copies omit private paths, endpoints, credentials, addresses and wallets.
+
+Backup closes mutation admission, finishes admitted work and pauses dispatch
+before sealing allowlisted JSON and standalone SQLite snapshots in a dedicated
+worker. Monitoring stops new tick admission, drains existing sampling/incident
+and write work, and records an honest gap. The policy continues real in-memory
+observations while deferring bounded durable reconciliation; backup does not
+itself reset the Preview trial. Reconciliation resumes before admitting new
+changes. Capture cancellation stops waiting without cancelling a transmitted
+node RPC. Packaging runs after writers resume. Recovery is offline into a new
+empty volume, forces policy Off while retaining budgets, and requires fresh
+Preview before Automatic. See [Operations](operations.md) for the supported flow.
+
 Peer actions own requests, dialogs, notifications, listeners and delayed refreshes
 through an abort signal and `dispose()`. Confirmed mutations use the action owner's
 signal because the confirmation closes before dispatch; ban-list work also uses
@@ -143,6 +222,11 @@ peers, hit testing, connections and private labels share those offsets.
 Geography and static connections have separate cached canvas layers. Reduced
 motion redraws on state changes and once per second while connection-age
 brightness changes. Large settled peer sets reuse a bounded glow-sprite cache.
+
+The render scheduler keeps one pending map frame, wakes on real invalidations,
+and parks hidden/workspace/modal surfaces. Static visuals stay idle between
+invalidations. Rendering visibility does not stop polling, wallet rotation,
+server recording or policy processing.
 
 ## Types and asset caching
 

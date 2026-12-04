@@ -20,6 +20,12 @@ export default async function assertPerformancePresets(browser) {
         window.presetNow = Date.now();
         Date.now = () => window.presetNow;
         window.presetDraws = 0; window.presetGradients = 0;
+        window.presetCallbacks = 0;
+        const request = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = callback => {
+            const tracked = (new Error().stack || '').includes('/core/render-scheduler.js');
+            return request(time => { if (tracked) window.presetCallbacks++; callback(time); });
+        };
         const clear = CanvasRenderingContext2D.prototype.clearRect;
         CanvasRenderingContext2D.prototype.clearRect = function (...args) {
             if (this.canvas.id === 'worldmap') window.presetDraws++;
@@ -41,6 +47,13 @@ export default async function assertPerformancePresets(browser) {
     try {
         await page.goto(base, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => document.getElementById('peer-tbody').dataset.peerCount === '70' && window.presetDraws >= 3);
+        await page.locator('#as-direction').selectOption('inbound');
+        assert.match(await page.locator('#as-direction-coverage').textContent(), /Inbound connections.*35\/35/);
+        await page.locator('#as-direction').selectOption('outbound');
+        assert.match(await page.locator('#as-direction-coverage').textContent(), /Outbound connections.*35\/35/);
+        assert.match(await page.locator('#peer-match-count').textContent(), /70 of 70/,
+            'changing overview scope does not silently filter the peer list');
+        await page.locator('#as-direction').selectOption('all');
         const appearance = await page.evaluate(() => localStorage.getItem('bpm.peerTable.display'));
         assert.equal(await page.locator('html').getAttribute('data-performance-preset'), 'full');
         await choose('reduced');
@@ -55,6 +68,10 @@ export default async function assertPerformancePresets(browser) {
         await displayFrames(page);
         assert.equal(await page.evaluate(() => window.presetDraws), stoppedAt,
             'Static map does not repaint for pulses or the once-per-second young-peer brightness ramp');
+        const idleCallbacks = await page.evaluate(() => window.presetCallbacks);
+        await page.waitForTimeout(150);
+        assert.equal(await page.evaluate(() => window.presetCallbacks), idleCallbacks,
+            'Static map parks its animation callbacks between invalidations');
 
         fixture.setPeerCount(71);
         const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/peers');

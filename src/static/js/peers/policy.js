@@ -1,5 +1,6 @@
 import { getAdminJson, postAdminJson, errorMessage, HttpError } from '../core/api.js';
 import * as modal from '../core/modal.js';
+import { mount as mountResults } from '../monitoring/results.js';
 import { fmtDuration } from '../core/format.js';
 
 /** @typedef {import('../../../shared/api.generated').PeerPolicySnapshot} Snapshot */
@@ -11,7 +12,7 @@ const escape = modal.escapeHtml;
 const POLL_MS = 10_000;
 const modeNames = { off: 'Off', preview: 'Preview', automatic: 'Automatic' };
 const eventNames = { would_disconnect: 'Would disconnect', requested: 'Disconnect requested', succeeded: 'RPC accepted request', failed: 'Request failed', uncertain: 'Outcome uncertain', departure_observed: 'Departure observed after request', skipped: 'Skipped', same_host_return: 'Same-address return observed', paused: 'Automatic paused' };
-const tabNames = { overview: 'Overview', connections: 'Connections', activity: 'Activity', settings: 'Settings' };
+const tabNames = { overview: 'Overview', connections: 'Connections', activity: 'Activity', results: 'Results', settings: 'Settings' };
 /** @typedef {{address:string,label:string,note:string}} Annotation */
 /** @typedef {{revision:number,annotations:Annotation[]}} Annotations */
 /** @typedef {{query:string,status:''|'candidate'|'protected'|'observing'|'unknown',network:string,page_size:0|10|20|30|40|50}} PolicyView */
@@ -30,6 +31,8 @@ export function create({ management, document = globalThis.document }) {
     let state = management.getState();
     let opening = false;
     let reading = false;
+    let stale = false;
+    /** @type {(()=>void)|null} */ let resultsCleanup = null;
     let readRevision = 0;
     let saving = false;
     let allowanceEdited = false;
@@ -93,7 +96,7 @@ export function create({ management, document = globalThis.document }) {
     /** @param {number} current */
     function isCurrent(current) {
         return initialized && current === generation && !requests.signal.aborted &&
-            state.authenticated && !state.signal.aborted && Boolean(dialog?.isOpen()) && !document.hidden;
+            state.authenticated && !state.signal.aborted && Boolean(dialog?.isOpen()) && (!document.body.dataset.workspace || document.body.dataset.workspace === 'policy') && !document.hidden;
     }
 
     function clearTimer() {
@@ -102,6 +105,8 @@ export function create({ management, document = globalThis.document }) {
     }
 
     function wipe() {
+        const keepContext = state.authenticated && !state.signal.aborted ? { page, pageSize, search, statusFilter, networkFilter, activeTab, activityQuery, activityKind } : null;
+        resultsCleanup?.(); resultsCleanup = null;
         generation++;
         requests.abort();
         clearTimer();
@@ -123,6 +128,8 @@ export function create({ management, document = globalThis.document }) {
         annotations = null; annotationReading = false; annotationSaving = false; annotationRevision++; annotationError = ''; annotationAddress = '';
         activityPage = 0; activityQuery = ''; activityKind = ''; activitySnapshot = []; activityNew = 0;
         sortedSnapshot = null; sortedPeers = []; filteredKey = ''; filteredPeers = [];
+        stale = false;
+        if (keepContext) ({ page, pageSize, search, statusFilter, networkFilter, activeTab, activityQuery, activityKind } = keepContext);
         if (button) {
             button.setAttribute('aria-expanded', 'false');
             button.removeAttribute('aria-busy');
@@ -158,6 +165,7 @@ export function create({ management, document = globalThis.document }) {
 
     /** @param {keyof typeof tabNames} tab */
     function buildTab(tab) {
+        if (tab === 'results') return '<div id="peer-policy-detailed-results"></div>';
         if (tab === 'overview') return '<p id="peer-policy-readiness" class="peer-policy-note"></p><div id="peer-policy-counts" class="peer-policy-counts"></div>' +
             '<p id="peer-policy-limits" class="peer-policy-note"></p><p id="peer-policy-next-action" class="peer-policy-note"></p><p id="peer-policy-proposal" class="peer-policy-note"></p>' +
             '<h2 class="peer-policy-heading">Recent results</h2><p id="peer-policy-results" class="peer-policy-note"></p>' +
@@ -215,6 +223,7 @@ export function create({ management, document = globalThis.document }) {
         if (tab === 'activity' && !activitySnapshot.length) activitySnapshot = snapshot?.events.slice() || [];
         render();
         if (content) content.scrollTop = tabScroll.get(tab) || 0;
+        if (tab === 'results' && !resultsCleanup) { const target = element('peer-policy-detailed-results'); if (target) resultsCleanup = mountResults(target, { signal: requests.signal }); }
         if (tab === 'settings' && !annotations && !annotationReading) void loadAnnotations();
     }
 
@@ -228,7 +237,7 @@ export function create({ management, document = globalThis.document }) {
         const data = snapshot;
         const focused = /** @type {HTMLElement | null} */ (document.activeElement);
         if (focused?.dataset.policyAction && focused.dataset.address) focusAfterSave = { action: focused.dataset.policyAction, address: focused.dataset.address };
-        const disabled = saving || suspended || !state.authenticated || !data?.available;
+        const disabled = stale || saving || suspended || !state.authenticated || !data?.available;
         for (const control of dialog.body.querySelectorAll('button, input, select')) {
             if (control instanceof HTMLButtonElement || control instanceof HTMLInputElement || control instanceof HTMLSelectElement) control.disabled = control.hasAttribute('data-policy-tab') ? suspended || !state.authenticated : disabled;
         }
@@ -419,7 +428,7 @@ export function create({ management, document = globalThis.document }) {
             const plan = proposal ? `<p class="peer-policy-proposed"><strong>${proposal.action === 'planned' ? `Planned #${escape(proposal.order)}` : proposal.action === 'retained' ? 'Retained' : 'Blocked'}</strong>${proposal.proposed_at === null ? '' : ` · ${escape(new Date(proposal.proposed_at * 1000).toLocaleString())}`}: ${escape(proposal.reason)}</p>` : '';
             return `<article class="peer-policy-card" data-status="${escape(peer.status)}"><div class="peer-policy-card-heading"><strong>${escape(peer.address)}</strong><span>${escape(statuses[peer.status])}</span></div>` +
                 `<p class="peer-policy-software">Software: ${escape(peer.subver?.trim() || 'Unknown')}</p>${plan}` +
-                `<p>${escape(peer.reason)}</p><details class="peer-policy-evidence" data-peer-key="${escape(peerKey)}"${evidenceOpen.has(peerKey) ? ' open' : ''}><summary>Decision evidence</summary>` +
+                `<p>${escape(peer.reason)}</p><button type="button" class="dialog-btn" data-inspect-policy-peer="${peer.peer_id}" data-inspect-address="${escape(peer.address)}">Inspect connection</button><details class="peer-policy-evidence" data-peer-key="${escape(peerKey)}"${evidenceOpen.has(peerKey) ? ' open' : ''}><summary>Decision evidence</summary>` +
                 `<dl><dt>Current evidence</dt><dd>${escape(peer.reason)}</dd><dt>Connection age / grace</dt><dd>${peer.connection_age_seconds === null ? 'Unknown' : escape(fmtDuration(peer.connection_age_seconds))} / ${escape(fmtDuration(data.limits.grace_seconds))}</dd>` +
                 `<dt>Quiet observation / required</dt><dd>${escape(fmtDuration(peer.observed_seconds))} / ${escape(fmtDuration(data.limits.observation_seconds))}</dd><dt>Additional time required</dt><dd>${escape(fmtDuration(peer.remaining_seconds))}</dd>` +
                 `<dt>Network</dt><dd>${escape(peer.network)}</dd><dt>Policy revision / listener allowance</dt><dd>${escape(data.revision)} / ${escape(data.config.listener_allowance)}</dd><dt>AS diversity information</dt><dd>${data.as_diversity_available ? 'Assessed for this evaluation' : 'Unavailable; network and connection protections still apply'}</dd></dl></details>` +
@@ -461,9 +470,9 @@ export function create({ management, document = globalThis.document }) {
         render();
         try {
             const data = await fetchSnapshot(current);
-            if (data && operation === readRevision && !saving) { snapshot = data; adoptStatus(data); }
+            if (data && operation === readRevision && !saving) { stale = false; snapshot = data; adoptStatus(data); }
         } catch (error) {
-            if (isCurrent(current) && operation === readRevision) { snapshot = null; toolbarStatus = null; renderToolbar(); message = errorMessage(error); }
+            if (isCurrent(current) && operation === readRevision) { stale = true; toolbarStatus = null; renderToolbar(); message = `Status unavailable; displayed evidence is stale. ${errorMessage(error)} Use Refresh status to retry.`; }
         } finally {
             if (isCurrent(current)) { reading = false; render(); schedule(); if (activeTab === 'settings') void loadAnnotations(); }
         }
@@ -554,6 +563,7 @@ export function create({ management, document = globalThis.document }) {
             if (!(target instanceof Element)) return;
             const control = target.closest('button');
             if (!(control instanceof HTMLButtonElement) || control.disabled) return;
+            if (control.dataset.inspectPolicyPeer) { document.dispatchEvent(new CustomEvent('bpm:inspect-peer', { detail: { peer_id: Number(control.dataset.inspectPolicyPeer), address: control.dataset.inspectAddress, origin: 'policy' } })); return; }
             const tab = control.dataset.policyTab;
             if (tab && Object.hasOwn(tabNames, tab)) { selectTab(/** @type {keyof typeof tabNames} */ (tab)); return; }
             if (control.dataset.policyMonitoring) { document.dispatchEvent(new CustomEvent('bpm:open-monitoring', { detail: { tab: control.dataset.policyMonitoring, kind: 'policy' } })); return; }
@@ -611,7 +621,7 @@ export function create({ management, document = globalThis.document }) {
     }
 
     async function open() {
-        if (!initialized || opening || dialog?.isOpen()) return;
+        if (!initialized || opening || (dialog?.isOpen() && (!document.body.dataset.workspace || document.body.dataset.workspace === 'policy'))) return;
         requests.abort();
         requests = new AbortController();
         const current = ++generation;
@@ -628,7 +638,7 @@ export function create({ management, document = globalThis.document }) {
             selectTab(activeTab);
             await refresh();
         } catch (error) {
-            if (current !== generation || requests.signal.aborted) return;
+            if (current !== generation || requests.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
             dialog = modal.open({ document, id: 'peer-policy-modal', title: 'Inbound policy', maxWidth: 540,
                 initialHtml: `<p role="alert">${escape(errorMessage(error))}</p>`, onClose: wipe });
             button?.setAttribute('aria-expanded', 'true');
@@ -639,7 +649,7 @@ export function create({ management, document = globalThis.document }) {
 
     /** @param {number} current */
     function statusIsCurrent(current) {
-        return initialized && pageActive && !opening && !dialog?.isOpen() && current === statusGeneration && !statusRequests.signal.aborted && state.authenticated && !state.signal.aborted && !document.hidden;
+        return initialized && pageActive && !opening && (!dialog?.isOpen() || (document.body.dataset.workspace && document.body.dataset.workspace !== 'policy')) && current === statusGeneration && !statusRequests.signal.aborted && state.authenticated && !state.signal.aborted && !document.hidden;
     }
 
     function renderToolbar() {
@@ -651,7 +661,7 @@ export function create({ management, document = globalThis.document }) {
             badge.dataset.state = data?.effective_state || 'unknown';
         }
         if (quickOff) {
-            quickOff.disabled = stopping || opening || Boolean(dialog?.isOpen()) || !state.authenticated || !state.available || toolbarStatus?.mode === 'off';
+            quickOff.disabled = stopping || opening || Boolean(dialog?.isOpen() && (!document.body.dataset.workspace || document.body.dataset.workspace === 'policy')) || !state.authenticated || !state.available || toolbarStatus?.mode === 'off';
             setText(quickOff, stopping ? 'Turning Off…' : 'Turn policy Off');
         }
     }
@@ -668,7 +678,7 @@ export function create({ management, document = globalThis.document }) {
     }
 
     function resumeStatus() {
-        if (!initialized || !pageActive || !state.authenticated || state.signal.aborted || document.hidden || opening || dialog?.isOpen()) return;
+        if (!initialized || !pageActive || !state.authenticated || state.signal.aborted || document.hidden || opening || (dialog?.isOpen() && (!document.body.dataset.workspace || document.body.dataset.workspace === 'policy'))) return;
         stopStatus(false);
         statusRequests = new AbortController();
         void refreshStatus();
@@ -762,6 +772,7 @@ export function create({ management, document = globalThis.document }) {
             else resumeStatus();
         }
     }
+    function onWorkspace() { if (!dialog?.isOpen()) return; if (document.body.dataset.workspace === 'policy') { if (requests.signal.aborted) requests = new AbortController(); reading = false; stopStatus(false); void refresh(); } else { clearTimer(); readRevision++; reading = false; resumeStatus(); } }
     function onPageHide() { pageActive = false; stopStatus(); close(false); }
     function onPageShow() { pageActive = true; resumeStatus(); }
     function onQuickOff() { void turnOff(); }
@@ -777,6 +788,7 @@ export function create({ management, document = globalThis.document }) {
         toolbar?.addEventListener('click', onToolbarClick);
         quickOff?.addEventListener('click', onQuickOff);
         document.addEventListener('visibilitychange', onVisibility);
+        document.addEventListener('bpm:workspace-change', onWorkspace);
         document.defaultView?.addEventListener('pagehide', onPageHide);
         document.defaultView?.addEventListener('pageshow', onPageShow);
         unsubscribe = management.subscribe(next => {
@@ -784,8 +796,7 @@ export function create({ management, document = globalThis.document }) {
             state = next;
             if (!next.authenticated) {
                 stopStatus();
-                if (next.suspended && dialog) suspendPanel();
-                else if (dialog || opening) close(false);
+                if (dialog || opening) close(false);
             } else if (next.revision !== previous.revision || !previous.authenticated) {
                 stopStatus();
                 if (dialog && suspended) resumePanel();
@@ -811,6 +822,7 @@ export function create({ management, document = globalThis.document }) {
         toolbar?.removeEventListener('click', onToolbarClick);
         quickOff?.removeEventListener('click', onQuickOff);
         document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('bpm:workspace-change', onWorkspace);
         document.defaultView?.removeEventListener('pagehide', onPageHide);
         document.defaultView?.removeEventListener('pageshow', onPageShow);
     }

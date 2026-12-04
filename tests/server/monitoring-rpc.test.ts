@@ -51,7 +51,8 @@ test('manual action recording cannot change requests or let failing observers bl
             () => false
         );
     const records: string[] = [];
-    node.onAction((kind, _address, _id, outcome) => records.push(kind + '_' + outcome));
+    const ids: string[] = [];
+    node.onAction((kind, _address, _id, outcome, id) => { records.push(kind + '_' + outcome); ids.push(id); });
     node.onAction(() => {
         throw new Error('history unavailable');
     });
@@ -67,6 +68,7 @@ test('manual action recording cannot change requests or let failing observers bl
         rpc.calls.map((c) => c.method),
         ['addnode', 'disconnectnode']
     );
+    assert.equal(ids[0], ids[1]); assert.equal(ids[2], ids[3]); assert.notEqual(ids[0], ids[2]);
 });
 test('monitoring health reads distinguish expected Preview observation from a definite failure guard without extra RPC', async (t) => {
     const store = new PeerPolicyStore(temporaryDirectory(t), 'node'),

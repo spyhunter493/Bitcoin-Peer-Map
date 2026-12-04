@@ -83,6 +83,11 @@ export default async function assertPeerSearchExport(browser, baseUrl) {
     const search = page.locator('#peer-search');
     const chip = key => page.locator(`.peer-filter-chip[data-filter-key="${key}"]`);
     const ids = () => page.locator('#peer-tbody tr[data-id]').evaluateAll(rows => rows.map(row => Number(row.dataset.id)));
+    async function selectMapPeer(peerId) {
+        // Filter composition is independent of opening the full-page inspector.
+        await page.evaluate(async id=>{const{dashboard}=await import(`/static/v/${document.body.dataset.assetRevision}/js/core/dashboard-state.js`);dashboard.interaction.mapFilterPeerIds=new Set([id]);},peerId);
+        await poll();
+    }
     async function matches(expected) {
         try {
             await page.waitForFunction(({ count, total }) => {
@@ -202,22 +207,21 @@ export default async function assertPeerSearchExport(browser, baseUrl) {
         assert.equal(await search.inputValue(), 'Needle Client');
         if (await page.locator('#as-focused-close').isVisible()) await page.locator('#as-focused-close').click();
 
-        await page.locator('#peer-tbody tr[data-id="1"]').click();
-        await page.waitForSelector('.peer-detail-popup.visible');
+        await selectMapPeer(1);
         await matches([1]);
         assert.equal(await chip('map').count(), 1);
         await chip('map').click();
         await matches([1, 2, 501, 503]);
-        assert.equal(await chip('provider').count(), 0, 'a peer popup alone is represented by the map chip');
+        assert.equal(await chip('provider').count(), 0, 'an individual map selection is represented by the map chip');
         assert.equal(await search.inputValue(), 'Needle Client');
-        await page.waitForSelector('.peer-detail-popup.visible', { state: 'hidden' });
+        assert.equal(await chip('map').count(),0);
 
         // Each public scope clears independently when the others coexist.
         for (const first of ['provider', 'map']) {
             await page.locator('#as-donut .as-donut-segment[data-as="AS64500"]').dispatchEvent('click');
             await page.locator('.net-badge[data-net="ipv4"]').click();
             await matches([1, 503]);
-            await page.locator('#peer-tbody tr[data-id="1"]').click();
+            await selectMapPeer(1);
             await matches([1]);
             for (const key of ['search', 'provider', 'network', 'map']) assert.equal(await chip(key).count(), 1);
             await chip(first).click();
@@ -236,7 +240,7 @@ export default async function assertPeerSearchExport(browser, baseUrl) {
         await page.locator('#as-donut .as-donut-segment[data-as="AS64500"]').dispatchEvent('click');
         await page.locator('#as-detail-panel .as-detail-body [data-category="software"]').filter({ hasText: 'Needle Client' }).first().click();
         await matches([1, 503]);
-        await page.locator('#peer-tbody tr[data-id="1"]').click();
+        await selectMapPeer(1);
         await matches([1]);
         await chip('map').click();
         await matches([1, 503]);
@@ -247,7 +251,7 @@ export default async function assertPeerSearchExport(browser, baseUrl) {
         await page.locator('.fd-net-chip[data-net="ipv4"]').click();
         const ipv4Ids = peers.filter(peer => peer.network === 'ipv4').map(peer => peer.id);
         await matches(ipv4Ids);
-        await page.locator('#peer-tbody tr[data-id="1"]').click();
+        await selectMapPeer(1);
         await matches([1]);
         await chip('map').click();
         await matches(ipv4Ids);
@@ -262,7 +266,7 @@ export default async function assertPeerSearchExport(browser, baseUrl) {
         await page.locator('#as-sub-tooltip .as-provider-row[data-as="AS64500"] .as-provider-peer-list').click();
         const secondaryIds = peers.filter(peer => peer.subver === '/Satoshi:29.1.0/' && peer.as === 'AS64500').map(peer => peer.id);
         await matches(secondaryIds);
-        await page.locator(`#peer-tbody tr[data-id="${secondaryIds[0]}"]`).click();
+        await selectMapPeer(secondaryIds[0]);
         await matches([secondaryIds[0]]);
         await chip('map').click();
         await matches(secondaryIds);

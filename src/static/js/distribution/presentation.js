@@ -263,14 +263,18 @@ export function create(options) {
     }
 
     function updateLensChrome() {
+        updateCoverage();
         const { container: containerEl, title: titleEl, lensToggle: lensToggleEl } = getElements();
         if (containerEl) {
             containerEl.dataset.lens = state.lens;
+            containerEl.dataset.direction = state.direction;
+            const direction = /** @type {HTMLSelectElement|null} */ (query('#as-direction', containerEl));
+            if (direction) direction.value = state.direction;
         }
         if (titleEl) {
             if (model.isCountryLens()) {
                 titleEl.innerHTML =
-                    '<span class="as-title-peer">Peer</span> <span class="as-title-provider">Countries</span><span class="as-title-subtitle" id="as-title-subtitle">(jurisdiction risk)</span>';
+                    '<span class="as-title-peer">Peer</span> <span class="as-title-provider">Countries</span><span class="as-title-subtitle" id="as-title-subtitle">(country concentration)</span>';
                 titleEl.title = 'Country and territory peer distribution analysis';
             } else {
                 titleEl.innerHTML =
@@ -286,6 +290,15 @@ export function create(options) {
             buttons[i].setAttribute('aria-selected', active ? 'true' : 'false');
             buttons[i].tabIndex = active ? 0 : -1;
         }
+    }
+
+    function updateCoverage() {
+        const container = getElements().container;
+        if (!container) return;
+        const label = query('#as-direction-coverage', container);
+        if (!label) return;
+        const coverage = model.getActiveCoverage();
+        label.textContent = `${state.direction === 'all' ? 'All connections' : state.direction === 'inbound' ? 'Inbound connections' : 'Outbound connections'} · ${coverage.known}/${coverage.eligible} public peers identified · ${coverage.unknown} unknown`;
     }
 
     function renderCountrySummaryPanel() {
@@ -444,6 +457,7 @@ export function create(options) {
         showFocusedCenterText,
         showLegendHoverCenterText,
         updateLensChrome,
+        updateCoverage,
         renderCountrySummaryPanel,
         renderSummaryPanel,
         summaryBuildPeerSummaryHtml,

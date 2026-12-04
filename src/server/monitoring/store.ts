@@ -169,8 +169,8 @@ export class MonitoringStore {
         });
     }
     /** Wait behind previously accepted history writes without promoting them over controls. */
-    async flush(): Promise<void> {
-        await this.request('coverage', {}, true);
+    async flush(signal?: AbortSignal): Promise<void> {
+        await this.request('coverage', {}, true, signal);
     }
     async close(): Promise<void> {
         if (!this.worker) {

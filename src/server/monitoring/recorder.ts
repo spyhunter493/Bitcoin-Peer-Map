@@ -49,6 +49,10 @@ export class HistoryRecorder {
         this.gap = true;
         this.push('monitoring_gap', null, 'BPM restarted; observations during process downtime are unknown.', wall);
     }
+    interrupt(wall: number) {
+        this.previous = null; this.departed.clear(); this.last = null; this.epoch = randomUUID();
+        if (this.enabled) this.push('monitoring_gap', null, 'Connection identity continuity changed; subsequent observations use a fresh baseline.', wall);
+    }
     private push(kind: string, peer: PeerInfo | null, reason: string, time: number) {
         this.pending.push({
             id: randomUUID(),

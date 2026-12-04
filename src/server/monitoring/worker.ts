@@ -2,6 +2,9 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, lstatSync, chmodSync, existsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { HistoryV2 } from './storage-v2.ts';
+import { nextCursor } from './query.ts';
+import { normalizePolicyAddress } from '../peer-policy/observer.ts';
 import {
     HISTORY_RETENTION_SECONDS,
     ALERT_RULES,
@@ -21,6 +24,7 @@ const MAX_EVENTS = limits.events ?? 250000,
 const port = parentPort!;
 let db: DatabaseSync;
 let walBlocked = false;
+let v2: HistoryV2;
 try {
     mkdirSync(dirname(path), { recursive: true });
     const existed = existsSync(path);
@@ -30,9 +34,10 @@ try {
             throw new Error('Invalid history permissions or size');
     }
     db = new DatabaseSync(path);
+    db.function('bpm_canonical_host', { deterministic: true }, value => typeof value === 'string' ? normalizePolicyAddress(value) : null);
     chmodSync(path, 0o600);
     const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-    if ((version !== 0 && version !== 1) || (existed && version === 0 && statSync(path).size > 0)) {
+    if (![0, 1, 2].includes(version) || (existed && version === 0 && statSync(path).size > 0)) {
         db.close();
         throw new Error('Unsupported history version');
     }
@@ -44,7 +49,9 @@ try {
       CREATE INDEX IF NOT EXISTS events_time ON events(time);
       CREATE TABLE IF NOT EXISTS buckets(scope TEXT NOT NULL,time INTEGER NOT NULL,inbound INTEGER NOT NULL,outbound INTEGER NOT NULL,networks TEXT NOT NULL,rx_bps REAL,tx_bps REAL,PRIMARY KEY(scope,time));
       CREATE TABLE IF NOT EXISTS incidents(scope TEXT NOT NULL,id TEXT NOT NULL,rule TEXT NOT NULL,state TEXT NOT NULL,raised_at REAL NOT NULL,resolved_at REAL,acknowledged_at REAL,message TEXT NOT NULL,PRIMARY KEY(scope,id));
-      PRAGMA user_version=1;`);
+      `);
+    v2 = new HistoryV2(db, scope);
+    v2.migrate(version);
     db.prepare('INSERT OR IGNORE INTO metadata(scope,rules) VALUES(?,?)').run(
         scope,
         JSON.stringify(Object.fromEntries(ALERT_RULES.map((rule) => [rule, true])))
@@ -58,13 +65,13 @@ try {
 function meta() {
     return db.prepare('SELECT * FROM metadata WHERE scope=?').get(scope)! as Record<string, string | number | null>;
 }
-function coverage(from = 0): HistoryCoverage {
+function coverage(from = 0, to = Number.MAX_VALUE): HistoryCoverage {
     const m = meta();
     const row = db
         .prepare(
-            "SELECT MIN(time) oldest,MAX(time) newest,SUM(CASE WHEN kind IN ('monitoring_gap','clock_gap') THEN 1 ELSE 0 END) gaps FROM events WHERE scope=? AND time>=?"
+            "SELECT MIN(time) oldest,MAX(time) newest,SUM(CASE WHEN kind IN ('monitoring_gap','clock_gap') THEN 1 ELSE 0 END) gaps FROM events WHERE scope=? AND time>=? AND time<?"
         )
-        .get(scope, from)!;
+        .get(scope, from, to)!;
     return {
         recording: Boolean(m.enabled),
         started_at: m.started_at as number | null,
@@ -81,10 +88,12 @@ function coverage(from = 0): HistoryCoverage {
     };
 }
 function prune(now: number) {
+    v2.prune(now);
     db.prepare('DELETE FROM events WHERE time<?').run(now - HISTORY_RETENTION_SECONDS);
     db.prepare('DELETE FROM buckets WHERE time<?').run(now - HISTORY_RETENTION_SECONDS);
     const excess = db.prepare('SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?').get(MAX_EVENTS);
     if (excess) {
+        v2.noteDeletion('events', 'seq<=?', [Number(excess.seq)]);
         db.prepare(
             'UPDATE metadata SET incomplete=1 WHERE scope IN (SELECT DISTINCT scope FROM events WHERE seq<=?)'
         ).run(excess.seq!);
@@ -92,7 +101,7 @@ function prune(now: number) {
     }
     const bucketCut = db.prepare('SELECT time FROM buckets ORDER BY time DESC LIMIT 1 OFFSET ?').get(MAX_BUCKETS);
     if (bucketCut) {
-        db.exec('UPDATE metadata SET incomplete=1');
+        v2.noteDeletion('buckets', 'time<=?', [Number(bucketCut.time)]);
         db.prepare('DELETE FROM buckets WHERE time<=?').run(bucketCut.time!);
     }
     db.prepare("DELETE FROM incidents WHERE state='resolved' AND resolved_at<?").run(now - HISTORY_RETENTION_SECONDS);
@@ -115,9 +124,18 @@ const eventView = (row: Record<string, unknown>): HistoryEvent => ({
     kind: String(row.kind),
     address: row.address as string | null,
     peer_id: row.peer_id as number | null,
-    reason: String(row.reason)
+    reason: String(row.reason), connection_id: row.connection_id as string | null,
+    action_id: row.action_id as string | null, host: (row.host ?? (typeof row.address === 'string' ? normalizePolicyAddress(row.address) : null)) as string | null,
+    linkage: (row.linkage ?? 'legacy_unlinked') as HistoryEvent['linkage']
 });
 function perform(op: string, data: Record<string, unknown>) {
+    const reportCoverage = () => coverage(Number(data.from ?? 0), Number(data.to ?? Number.MAX_VALUE));
+    if (op === 'connections' || op === 'attempts') return v2.page(data, op === 'connections' ? 'connections' : 'actions', reportCoverage());
+    if (op === 'connection') return v2.connection(String(data.connection_id));
+    if (op === 'outcomes') return v2.outcomes(data, reportCoverage());
+    if (op === 'markers') return v2.markers(data, reportCoverage());
+    if (op === 'statistics') return v2.statistics(path, MAX_EVENTS, MAX_BUCKETS, walBlocked);
+    if (op === 'break_continuity') { v2.breakContinuity(String(data.reason)); return true; }
     if (op === 'coverage') return coverage(Number(data.from ?? 0));
     if (op === 'settings') {
         const m = meta();
@@ -140,11 +158,13 @@ function perform(op: string, data: Record<string, unknown>) {
         if (!meta().enabled && !data.recorded) return coverage();
         db.exec('BEGIN IMMEDIATE');
         try {
+            v2.prune(Number(data.now));
             const insert = db.prepare(
-                'INSERT OR IGNORE INTO events(scope,id,time,source,kind,address,peer_id,reason) VALUES(?,?,?,?,?,?,?,?)'
+                'INSERT OR IGNORE INTO events(scope,id,time,source,kind,address,peer_id,reason,connection_id,action_id,host,linkage) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'
             );
             for (const e of (data.events ?? []) as HistoryEvent[])
-                insert.run(scope, e.id, e.time, e.source, e.kind, e.address, e.peer_id, e.reason);
+                insert.run(scope, e.id, e.time, e.source, e.kind, e.address, e.peer_id, e.reason, e.connection_id ?? null, e.action_id ?? null, e.host ?? null, e.linkage ?? null);
+            v2.append(data);
             const bucket = data.bucket as HistoryBucket | undefined;
             if (bucket)
                 db.prepare('INSERT OR REPLACE INTO buckets VALUES(?,?,?,?,?,?,?)').run(
@@ -169,17 +189,21 @@ function perform(op: string, data: Record<string, unknown>) {
         return coverage();
     }
     if (op === 'events') {
-        const conditions = ['scope=?', 'time>=?'],
-            args: (string | number)[] = [scope, Number(data.from)];
-        if (data.cursor) {
+        const cursor = data.cursor && typeof data.cursor === 'object' ? data.cursor as {hwm:number;before:number} : null;
+        const hwm = cursor?.hwm ?? Number(db.prepare('SELECT COALESCE(MAX(seq),0) n FROM events WHERE scope=?').get(scope)!.n);
+        const conditions = ['scope=?', 'time>=?', 'seq<=?'],
+            args: (string | number)[] = [scope, Number(data.from), hwm];
+        if (data.to !== undefined) { conditions.push('time<?'); args.push(Number(data.to)); }
+        if (cursor || data.cursor) {
             conditions.push('seq<?');
-            args.push(Number(data.cursor));
+            args.push(cursor?.before ?? Number(data.cursor));
         }
-        for (const field of ['source', 'kind'] as const)
+        for (const field of ['source', 'kind', 'connection_id', 'action_id'] as const)
             if (data[field]) {
                 conditions.push(field + '=?');
                 args.push(String(data[field]));
             }
+        if (data.host) { conditions.push('COALESCE(host,bpm_canonical_host(address))=?'); args.push(String(data.host)); }
         if (data.search) {
             conditions.push("(instr(lower(COALESCE(address,'')),?)>0 OR instr(lower(reason),?)>0)");
             args.push(String(data.search).toLowerCase(), String(data.search).toLowerCase());
@@ -190,14 +214,14 @@ function perform(op: string, data: Record<string, unknown>) {
                 .all(...args, limit + 1);
         return {
             events: rows.slice(0, limit).map(eventView),
-            next_cursor: rows.length > limit ? String(rows[limit - 1].seq) : null,
-            coverage: coverage(Number(data.from))
+            next_cursor: rows.length > limit ? nextCursor(data, Number(rows[limit - 1].seq), hwm) : null,
+            coverage: reportCoverage()
         };
     }
     if (op === 'trends') {
         const rows = db
-            .prepare('SELECT * FROM buckets WHERE scope=? AND time>=? ORDER BY time')
-            .all(scope, Number(data.from));
+            .prepare('SELECT * FROM buckets WHERE scope=? AND time>=? AND time<? ORDER BY time')
+            .all(scope, Number(data.from), Number(data.to ?? Number.MAX_VALUE));
         const width = Math.max(60, Math.ceil(Number(data.seconds) / 1000 / 60) * 60),
             groups = new Map<
                 number,
@@ -213,7 +237,8 @@ function perform(op: string, data: Record<string, unknown>) {
                 }
             >();
         for (const row of rows) {
-            const time = Math.floor(Number(row.time) / width) * width;
+            const origin = data.absolute ? Number(data.from) : 0;
+            const time = origin + Math.floor((Number(row.time) - origin) / width) * width;
             const g = groups.get(time) ?? {
                 count: 0,
                 inbound: 0,
@@ -245,24 +270,26 @@ function perform(op: string, data: Record<string, unknown>) {
                 inbound: g.inbound / g.count,
                 outbound: g.outbound / g.count,
                 networks: Object.fromEntries(Object.entries(g.networks).map(([k, v]) => [k, v / g.count])),
-                rx_bps: g.rxn ? g.rx / g.rxn : null,
-                tx_bps: g.txn ? g.tx / g.txn : null
+                rx_bps: g.rxn && (!data.absolute || g.rxn === g.count) ? g.rx / g.rxn : null,
+                tx_bps: g.txn && (!data.absolute || g.txn === g.count) ? g.tx / g.txn : null,
+                sample_count: g.count, expected_samples: Math.ceil(width / 60),
+                partial: g.count < Math.ceil(width / 60) || time < Number(data.from) || time + width > Number(data.to ?? Number.MAX_VALUE)
             })),
-            coverage: coverage(Number(data.from))
+            coverage: reportCoverage()
         };
     }
     if (op === 'summary') {
         const row = db
             .prepare(
-                "SELECT SUM(kind='succeeded') accepted_requests,SUM(kind='departure_observed') observed_departures,SUM(kind='same_host_return') same_host_returns FROM events WHERE scope=? AND source='policy' AND time>=?"
+                "SELECT SUM(kind='succeeded') accepted_requests,SUM(kind='departure_observed') observed_departures,SUM(kind='same_host_return') same_host_returns FROM events WHERE scope=? AND source='policy' AND time>=? AND time<?"
             )
-            .get(scope, Number(data.from))!;
+            .get(scope, Number(data.from), Number(data.to ?? Number.MAX_VALUE))!;
         return {
             window: data.window,
             accepted_requests: Number(row.accepted_requests ?? 0),
             observed_departures: Number(row.observed_departures ?? 0),
             same_host_returns: Number(row.same_host_returns ?? 0),
-            coverage: coverage(Number(data.from))
+            coverage: reportCoverage()
         };
     }
     if (op === 'alertSettings') {

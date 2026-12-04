@@ -38,7 +38,7 @@ for (const [name, header] of [['missing', ''], ['wrong', `Bearer ${'z'.repeat(64
             const response = await post(path, header ? { Authorization: header } : {});
             assert.equal(response.status, 401, path);
             assert.match(response.headers.get('www-authenticate')!, /^Bearer /);
-            assert.equal(response.headers.get('cache-control'), header ? 'private, no-store' : 'no-store');
+            assert.equal(response.headers.get('cache-control'), 'private, no-store');
             if (header) assert.match(response.headers.get('vary')!, /Authorization/);
             assert.equal((await response.json()).code, 'admin_required');
         }

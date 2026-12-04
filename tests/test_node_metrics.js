@@ -41,8 +41,10 @@ export default async function assertNodeMetrics(browser, baseUrl) {
         const header = await page.locator('#topbar').boundingBox();
         const stats = await page.locator('#map-overlay').boundingBox();
         const controls = await page.locator('#map-controls').boundingBox();
-        const gap = stats.y - (header.y + header.height);
-        assert.ok(gap >= 10 && gap <= 24, 'stats must sit just below the header without reserving space for the removed price bar');
+        const navigation = await page.locator('#workspace-nav').boundingBox();
+        const globalStatus = await page.locator('#workspace-global-status').boundingBox();
+        const top = Math.max(header.y + header.height, navigation.y + navigation.height, globalStatus ? globalStatus.y + globalStatus.height : 0);
+        assert.ok(stats.y >= top + 8 && stats.y <= top + 80, 'stats sit below primary navigation and global status without covering them');
         assert.ok(controls.y >= stats.y + stats.height + 10, 'controls must sit below all visible stats');
         for (const id of ['zoom-in', 'zoom-out', 'zoom-reset']) {
             const button = page.locator(`#${id}`);
@@ -95,7 +97,9 @@ export default async function assertNodeMetrics(browser, baseUrl) {
         const expandedY = await controlsFit();
         await page.locator('#mo-row-p2p-in').click();
         const body = page.locator('#system-info-body');
-        assert.equal(await page.locator('#system-info-modal .modal-title').textContent(), 'Node Metrics');
+        assert.equal(await page.locator('[data-node-tool="metrics"]').getAttribute('aria-selected'), 'true');
+        assert.equal(await page.locator('#system-info-modal').getAttribute('class'), 'workspace-surface');
+        assert.equal(await page.locator('#system-info-modal [role="dialog"]').count(), 0);
         assert.deepEqual(await body.locator('.modal-section-title').allTextContents(), ['Node', 'P2P Traffic', 'Dashboard Display']);
         assert.equal(await body.locator('.si-dash-toggle').count(), 4);
         assert.match(await body.textContent(), /Node uptime2d 3h 4m/);
@@ -127,7 +131,8 @@ export default async function assertNodeMetrics(browser, baseUrl) {
         assert.match(await body.textContent(), /Node uptime0m/);
         await toggle('mo-row-p2p-in');
         await toggle('mo-row-p2p-out');
-        await page.locator('#system-info-close').click();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
         assert.equal(await page.locator('#mo-row-p2p-in').isVisible(), false);
         assert.equal(await page.locator('#mo-row-p2p-out').isVisible(), false);
         assert.ok(await controlsFit() < expandedY, 'controls follow the reduced stats height');
@@ -139,14 +144,16 @@ export default async function assertNodeMetrics(browser, baseUrl) {
         await page.locator('#mo-row-peers').click();
         assert.equal(await page.getByRole('checkbox', { name: 'P2P ↓ (Downloaded total)', exact: true }).isChecked(), false);
         await toggle('mo-row-p2p-in');
-        await page.locator('#system-info-close').click();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.body.dataset.workspace === 'dashboard');
         assert.equal(await page.locator('#mo-row-p2p-in').isVisible(), true);
         assert.equal(await page.locator('#mo-row-p2p-out').isVisible(), false);
         await controlsFit();
         assert.ok(!requests.includes('/api/stats') && !requests.includes('/api/stream/system'), 'node metrics use the existing info poll');
         assert.ok(!requests.includes('/api/price'), 'the dashboard does not request market prices');
         // The same status rules apply to an open Node Info dialog and the header.
-        await page.locator('#btn-node-info-peer').click();
+        await page.locator('#workspace-nav [data-workspace="tools"]').click();
+        await page.locator('[data-node-tool="info"]').click();
         const nodeSection = page.locator('#ni-node-section');
         for (const [value, label] of [[true, 'Syncing (IBD)'], [null, 'Unknown'], [false, 'Synced']]) {
             ibd = value;
@@ -195,7 +202,8 @@ export default async function assertNodeMetrics(browser, baseUrl) {
         await page.waitForFunction(() => document.getElementById('mo-status').textContent === 'Synced');
         assert.equal(infoRequests, countAtStall + 1, 'polling resumes after timeout');
         assert.doesNotMatch(await nodeSection.textContent(), /Cached node information/);
-        await page.locator('#node-info-close').click();
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#node-info-modal', { state: 'detached' });
         assert.deepEqual(errors, []);
     } finally {
         await context.close();

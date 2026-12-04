@@ -47,7 +47,8 @@ export default async function assertOutboundSettings(browser, baseUrl) {
         await route.fulfill({ json: { success: true, geo_db_only_mode: dbOnly } });
     });
     async function open() {
-        await page.locator('#btn-geoip-db-peer').click();
+        await page.locator('#workspace-nav [data-workspace="tools"]').click();
+        await page.locator('[data-node-tool="geoip"]').click();
         await page.locator('#geodb-outbound-toggle').waitFor({ state: 'attached' });
     }
     async function toggle(id, checked) {

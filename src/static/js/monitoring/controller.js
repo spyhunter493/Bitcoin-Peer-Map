@@ -1,14 +1,18 @@
 import { getAdminJson, postAdminJson, errorMessage, HttpError } from '../core/api.js';
 import * as modal from '../core/modal.js';
-import { coverage, date, chart, diagnosticRows, eventRows } from './presentation.js';
+import { coverage, date, diagnosticRows, eventRows } from './presentation.js';
 
-/** @typedef {'history'|'trends'|'health'|'alerts'} Tab */
+import { mount as mountChart } from './charts.js';
+import { render as renderOverview } from './overview.js';
+import { fixedRange } from './results.js';
+
+/** @typedef {'overview'|'history'|'trends'|'health'|'alerts'} Tab */
 /** @typedef {import('../../../shared/api.generated').HistorySettings} HistorySettings */
 /** @typedef {import('../../../shared/api.generated').AlertInbox} AlertInbox */
 /** @typedef {import('../../../shared/api.generated').AlertSettings} AlertSettings */
 /** @typedef {import('../../../shared/api.generated').MonitoringDiagnostics} Diagnostics */
 const escape = modal.escapeHtml;
-const tabs = ['history', 'trends', 'health', 'alerts'];
+const tabs = ['overview', 'history', 'trends', 'health', 'alerts'];
 const ruleLabels = {
     peer_data: 'Peer data unavailable for 60 seconds',
     low_outbound: 'Fewer than four outbound peers for two minutes',
@@ -35,8 +39,11 @@ export function create({ management, document = globalThis.document }) {
     /** @type {(() => void) | null} */
     let unsubscribe = null;
     /** @type {Tab} */
-    let tab = 'history';
+    let tab = 'overview';
     let period = '24h', source = '', kind = '', search = '', cursor = '', transport = 'ipv4';
+    /** @type {{from:number;to:number}|null} */ let range = null;
+    let exactHost = '', connectionId = '', actionId = '';
+    /** @type {(()=>void)[]} */ let charts = [];
     let polling = false;
     /** @type {string[]} */
     let previousCursors = [];
@@ -55,7 +62,7 @@ export function create({ management, document = globalThis.document }) {
     function stopTimer() { if (timer !== null) clock.clearTimeout(timer); timer = null; }
     function authorized() { return initialized && state.authenticated && !state.signal.aborted && !document.hidden; }
     /** @param {number} current */
-    function current(current) { return authorized() && current === generation && !requests.signal.aborted && Boolean(dialog?.isOpen()); }
+    function current(current) { return authorized() && current === generation && !requests.signal.aborted && Boolean(dialog?.isOpen()) && (!document.body.dataset.workspace || document.body.dataset.workspace === 'monitoring'); }
     /** @param {string} id */
     function element(id) { return dialog?.body.querySelector(`#${id}`) || null; }
     function renderMessage() { const target = element('monitoring-message'); if (target) target.textContent = message; }
@@ -87,11 +94,14 @@ export function create({ management, document = globalThis.document }) {
         schedule();
     }
     function wipe() {
+        const keepContext = state.authenticated && !state.signal.aborted ? { tab, period, source, kind, search, transport, range, exactHost, connectionId, actionId } : null;
+        for (const dispose of charts) dispose(); charts = [];
         generation++; readVersion++; tabVersion++;
         requests.abort(); reads.abort();
         dialog = null; opening = false; saving = false; settings = null; alertSettings = null; diagnostics = null;
-        message = ''; tab = 'history'; period = '24h'; source = kind = search = cursor = ''; transport = 'ipv4';
-        previousCursors = []; nextCursor = null;
+        message = ''; tab = 'overview'; period = '24h'; source = kind = search = cursor = ''; transport = 'ipv4';
+        previousCursors = []; nextCursor = null; range = null; exactHost = connectionId = actionId = '';
+        if (keepContext) ({ tab, period, source, kind, search, transport, range, exactHost, connectionId, actionId } = keepContext);
         button?.setAttribute('aria-expanded', 'false');
     }
     /** @param {boolean} [restoreFocus] */
@@ -103,6 +113,7 @@ export function create({ management, document = globalThis.document }) {
             '<p id="monitoring-message" class="monitoring-message" role="alert"></p>' +
             tabs.map(name => `<div id="monitoring-${name}" class="monitoring-panel" role="tabpanel" aria-labelledby="monitoring-tab-${name}"${name === tab ? '' : ' hidden'}></div>`).join('');
     }
+    function queryRange() { if (!range) range = fixedRange(({ '1h':3600, '24h':86400, '7d':604800, '30d':2592000 })[period] || 86400); return new URLSearchParams({ from: String(range.from), to: String(range.to) }); }
     function periods() {
         return `<label>Period<select id="monitoring-window">${[['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days']].map(([value, label]) =>
             `<option value="${value}"${value === period ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
@@ -114,7 +125,7 @@ export function create({ management, document = globalThis.document }) {
             '<p class="monitoring-note">Recording continues with the browser closed. Disabling it keeps existing records until their 30-day expiry. New recordings start from a fresh baseline.</p>';
     }
     function historyShell() {
-        return renderRecording() + `<form id="monitoring-history-filters" class="monitoring-form">${periods()}` +
+        return renderRecording() + (range ? `<p class="monitoring-note">Fixed interval: ${escape(date(range.from))} — ${escape(date(range.to))}${connectionId ? ' · Exact recorded connection' : exactHost ? ` · Address ${escape(exactHost)}` : ''}${actionId ? ' · Exact action' : ''}. <button type="button" class="dialog-btn" id="monitoring-clear-scope">Reset to selected period</button></p>` : '') + `<form id="monitoring-history-filters" class="monitoring-form">${periods()}` +
             `<label>Source<select id="monitoring-source"><option value="">All sources</option>${['peer', 'manual', 'policy'].map(name => `<option value="${name}"${name === source ? ' selected' : ''}>${name}</option>`).join('')}</select></label>` +
             `<label>Event kind<input id="monitoring-kind" maxlength="64" placeholder="All event kinds" value="${escape(kind)}"></label>` +
             `<label>Address or reason<input id="monitoring-search" type="search" maxlength="256" value="${escape(search)}"></label>` +
@@ -134,9 +145,10 @@ export function create({ management, document = globalThis.document }) {
     function resetPage() { cursor = ''; previousCursors = []; nextCursor = null; }
     function bindHistory() {
         bindRecording();
+        element('monitoring-clear-scope')?.addEventListener('click',()=>{range=null;exactHost=connectionId=actionId='';resetPage();void refreshTab();});
         element('monitoring-history-filters')?.addEventListener('submit', event => {
             event.preventDefault();
-            period = /** @type {HTMLSelectElement} */ (element('monitoring-window')).value;
+            period = /** @type {HTMLSelectElement} */ (element('monitoring-window')).value; range = null;
             source = /** @type {HTMLSelectElement} */ (element('monitoring-source')).value;
             kind = /** @type {HTMLInputElement} */ (element('monitoring-kind')).value.trim();
             search = /** @type {HTMLInputElement} */ (element('monitoring-search')).value.trim();
@@ -153,11 +165,12 @@ export function create({ management, document = globalThis.document }) {
         const target = element('monitoring-history-results');
         if (target) target.setAttribute('aria-busy', 'true');
         try {
-            const query = new URLSearchParams({ window: period, limit: '50' });
+            const query = queryRange(); query.set('limit','50');
             if (cursor) query.set('cursor', cursor);
             if (source) query.set('source', source);
             if (kind) query.set('kind', kind);
             if (search) query.set('search', search);
+            if (exactHost) query.set('host',exactHost); if(connectionId) query.set('connection_id',connectionId); if(actionId) query.set('action_id',actionId);
             const data = await /** @type {Promise<import('../../../shared/api.generated').HistoryPage>} */ (getAdminJson(`/api/history/events?${query}`, { signal }, 15000));
             if (!current(active) || signal.aborted || version !== readVersion || tab !== 'history') return;
             nextCursor = data.next_cursor;
@@ -173,21 +186,29 @@ export function create({ management, document = globalThis.document }) {
     }
     async function renderTrends() {
         const active = generation, operation = tabVersion;
-        const query = new URLSearchParams({ window: period });
-        const [data, summary] = await Promise.all([
-            /** @type {Promise<import('../../../shared/api.generated').HistoryTrends>} */ (getAdminJson(`/api/history/trends?${query}`, { signal: requests.signal }, 15000)),
-            /** @type {Promise<import('../../../shared/api.generated').HistorySummary>} */ (getAdminJson(`/api/history/summary?${query}`, { signal: requests.signal }, 15000)),
+        const query = queryRange();
+        const [data, summary, markerData] = await Promise.all([
+            /** @type {Promise<import('../../../server/monitoring/types').HistoryTrends>} */ (getAdminJson(`/api/history/trends?${query}`, { signal: requests.signal }, 15000)),
+            /** @type {Promise<import('../../../server/monitoring/types').HistorySummary>} */ (getAdminJson(`/api/history/summary?${query}`, { signal: requests.signal }, 15000)),
+            /** @type {Promise<import('../../../server/monitoring/types').HistoryMarkers>} */ (getAdminJson(`/api/history/markers?${query}`, { signal: requests.signal }, 15000)),
         ]);
-        if (!current(active) || tab !== 'trends' || operation !== tabVersion) return;
-        const transportNames = { ipv4: 'Public IPv4', ipv6: 'Public IPv6', onion: 'Tor', i2p: 'I2P', cjdns: 'CJDNS' };
-        const target = element('monitoring-trend-results');
-        if (target) target.innerHTML = coverage(data.coverage) +
-            chart(data.buckets.map(bucket => ({ time: bucket.time, first: bucket.inbound, second: bucket.outbound })), { title: 'Observed peer counts', first: 'Inbound', second: 'Outbound' }) +
-            chart(data.buckets.map(bucket => ({ time: bucket.time, first: bucket.networks[transport] ?? 0, second: bucket.inbound + bucket.outbound })), { title: 'Observed transport counts', first: transportNames[/** @type {keyof typeof transportNames} */ (transport)], second: 'All peers' }) +
-            chart(data.buckets.map(bucket => ({ time: bucket.time, first: bucket.rx_bps, second: bucket.tx_bps })), { title: 'Bitcoin P2P traffic', first: 'Download', second: 'Upload', traffic: true }) +
-            '<h3>Recorded policy outcomes</h3>' +
-            `<div class="monitoring-summary"><span>RPC accepted: <strong>${escape(summary.accepted_requests)}</strong></span><span>Observed departures: <strong>${escape(summary.observed_departures)}</strong></span><span>Same-address returns: <strong>${escape(summary.same_host_returns)}</strong></span></div>` +
-            coverage(summary.coverage) + '<p class="monitoring-note">Accepted requests are not proof of disconnection. Later departures do not prove their cause, and the same address can represent another client.</p>';
+        if (!current(active) || tab !== 'trends' || operation !== tabVersion || !range) return;
+        const target = element('monitoring-trend-results'); if(!target) return;
+        for(const dispose of charts)dispose(); charts=[];
+        target.innerHTML = coverage(data.coverage) + '<div id="monitoring-chart-peers"></div><div id="monitoring-chart-transport"></div><div id="monitoring-chart-traffic"></div>' +
+            '<h3>Recorded policy outcomes</h3>' + `<div class="monitoring-summary"><span>RPC accepted: <strong>${escape(summary.accepted_requests)}</strong></span><span>Observed departures: <strong>${escape(summary.observed_departures)}</strong></span><span>Same-address returns: <strong>${escape(summary.same_host_returns)}</strong></span></div>` +
+            coverage(summary.coverage) + '<p class="monitoring-note">Accepted requests are not proof of disconnection. Departures and same-address returns do not establish identity or cause. Detailed denominators and follow-up are in Inbound policy → Results.</p>';
+        /** @type {Record<string,string>} */
+        const transportNames = { ipv4:'Public IPv4', ipv6:'Public IPv6', onion:'Tor', i2p:'I2P', cjdns:'CJDNS' };
+        /** @param {{from:number;to:number}} selected */
+        const onRange = selected => { range=selected; tab='history'; source=kind=search=exactHost=connectionId=actionId='';resetPage();void refreshTab(); };
+        const common = { markers:markerData.markers, range, onRange };
+        const configurations = [
+            { id:'monitoring-chart-peers', title:'Observed peer counts', first:'Inbound', second:'Outbound', samples:data.buckets.map(bucket=>({...bucket,first:bucket.inbound,second:bucket.outbound})) },
+            { id:'monitoring-chart-transport', title:'Observed transport counts', first:transportNames[transport] || transport, second:'All peers', samples:data.buckets.map(bucket=>({...bucket,first:bucket.networks[transport]??0,second:bucket.inbound+bucket.outbound})) },
+            { id:'monitoring-chart-traffic', title:'Bitcoin P2P traffic', first:'Download', second:'Upload', traffic:true, samples:data.buckets.map(bucket=>({...bucket,first:bucket.rx_bps,second:bucket.tx_bps})) },
+        ];
+        for(const configuration of configurations){const host=element(configuration.id);if(host instanceof HTMLElement)charts.push(mountChart(host,configuration.samples,{...common,...configuration}));}
     }
     async function copyDiagnostics() {
         if (!diagnostics || !dialog?.isOpen()) return;
@@ -211,7 +232,7 @@ export function create({ management, document = globalThis.document }) {
         if (!inbox) { target.textContent = 'Alert status is unavailable. Refresh before relying on the inbox.'; return; }
         const html = `<p class="monitoring-note">${inbox.persistence_degraded ? 'Persistence is degraded; active alerts are held in memory.' : 'Acknowledgments are shared across administrator devices.'}</p>` +
             (inbox.incidents.length ? inbox.incidents.map(incident => `<article class="monitoring-alert" data-state="${escape(incident.state)}"><h3>${escape(incident.rule.replaceAll('_', ' '))} · ${escape(incident.state)}</h3>` +
-                `<p>${escape(incident.message)}</p><p>Raised ${escape(date(incident.raised_at))}${incident.resolved_at === null ? '' : ` · Resolved ${escape(date(incident.resolved_at))}`}</p>` +
+                `<p>${escape(incident.message)}</p><button type="button" class="dialog-btn" data-alert-related="${incident.raised_at}">Related activity</button><p>Raised ${escape(date(incident.raised_at))}${incident.resolved_at === null ? '' : ` · Resolved ${escape(date(incident.resolved_at))}`}</p>` +
                 (incident.acknowledged_at === null ? `<button type="button" class="dialog-btn" data-alert-ack="${escape(incident.id)}"${saving ? ' disabled' : ''}>Acknowledge</button>` : `<p>Acknowledged ${escape(date(incident.acknowledged_at))}</p>`) + '</article>').join('') : '<p class="monitoring-empty">No alert incidents have been recorded.</p>');
         if (target.innerHTML !== html) target.innerHTML = html;
     }
@@ -246,6 +267,8 @@ export function create({ management, document = globalThis.document }) {
         if (!current(generation)) return;
         const active = generation, requestedTab = tab, operation = ++tabVersion;
         reads.abort(); readVersion++;
+        const previousPanel = element(`monitoring-${tab}`); const previousHtml = previousPanel?.innerHTML || '';
+        for (const dispose of charts) dispose(); charts = [];
         for (const name of tabs) {
             const panel = element(`monitoring-${name}`);
             if (panel instanceof HTMLElement) { panel.hidden = name !== tab; panel.innerHTML = ''; }
@@ -257,13 +280,18 @@ export function create({ management, document = globalThis.document }) {
         if (!panel) return;
         panel.innerHTML = '<p class="monitoring-note" role="status">Loading…</p>';
         try {
-            if (tab === 'history') {
+            if (tab === 'overview') {
+                const data = await /** @type {Promise<import('../../../server/monitoring/types').MonitoringDiagnostics>} */(getAdminJson('/api/diagnostics',{signal:requests.signal},15000));
+                if(!current(active)||tab!==requestedTab||operation!==tabVersion)return;
+                diagnostics=data; panel.innerHTML='<button type="button" class="dialog-btn" id="monitoring-overview-refresh">Refresh cached status</button>'+renderOverview(data);
+                element('monitoring-overview-refresh')?.addEventListener('click',()=>void refreshTab());
+            } else if (tab === 'history') {
                 settings = await /** @type {Promise<HistorySettings>} */ (getAdminJson('/api/history/settings', { signal: requests.signal }, 15000));
                 if (!current(active) || tab !== requestedTab || operation !== tabVersion) return;
                 panel.innerHTML = historyShell(); bindHistory(); await loadHistory();
             } else if (tab === 'trends') {
                 panel.innerHTML = `<form id="monitoring-trend-filters" class="monitoring-form">${periods()}<label>Transport<select id="monitoring-transport">${[['ipv4', 'Public IPv4'], ['ipv6', 'Public IPv6'], ['onion', 'Tor'], ['i2p', 'I2P'], ['cjdns', 'CJDNS']].map(([value, label]) => `<option value="${value}"${value === transport ? ' selected' : ''}>${label}</option>`).join('')}</select></label><button class="dialog-btn" type="submit">Show trends</button></form><div id="monitoring-trend-results"></div>`;
-                element('monitoring-trend-filters')?.addEventListener('submit', event => { event.preventDefault(); period = /** @type {HTMLSelectElement} */ (element('monitoring-window')).value; transport = /** @type {HTMLSelectElement} */ (element('monitoring-transport')).value; void refreshTab(); });
+                element('monitoring-trend-filters')?.addEventListener('submit', event => { event.preventDefault(); period = /** @type {HTMLSelectElement} */ (element('monitoring-window')).value; range=null; transport = /** @type {HTMLSelectElement} */ (element('monitoring-transport')).value; void refreshTab(); });
                 await renderTrends();
             } else if (tab === 'health') {
                 const data = await /** @type {Promise<Diagnostics>} */ (getAdminJson('/api/diagnostics', { signal: requests.signal }, 15000));
@@ -290,25 +318,27 @@ export function create({ management, document = globalThis.document }) {
                 });
             }
         } catch (error) {
-            if (current(active) && tab === requestedTab && operation === tabVersion) { message = errorMessage(error); panel.innerHTML = '<p class="monitoring-note">This section is unavailable. Close and reopen Monitoring to retry.</p>'; renderMessage(); }
+            if (current(active) && tab === requestedTab && operation === tabVersion) { message = errorMessage(error); panel.innerHTML = previousHtml + '<p class="monitoring-note">This section is unavailable. Previously displayed values may be stale.</p><button type="button" class="dialog-btn" id="monitoring-retry">Retry</button>'; for(const control of panel.querySelectorAll('button,input,select'))if(control instanceof HTMLButtonElement||control instanceof HTMLInputElement||control instanceof HTMLSelectElement)control.disabled=control.id!=='monitoring-retry'; element('monitoring-retry')?.addEventListener('click',()=>void refreshTab()); renderMessage(); }
         }
     }
-    /** @param {Tab} [initialTab] @param {{source?:string}} [filter] */
-    async function open(initialTab = 'history', filter = {}) {
+    /** @param {Tab} [initialTab] @param {{source?:string;host?:string;connection_id?:string;action_id?:string;from?:number;to?:number}} [filter] */
+    async function open(initialTab = 'overview', filter = {}) {
         if (!initialized || opening) return;
-        if (dialog?.isOpen()) { tab = initialTab; source = filter.source || ''; resetPage(); await refreshTab(); return; }
+        if (dialog?.isOpen()) { document.dispatchEvent(new CustomEvent('bpm:navigate-workspace',{detail:{section:'monitoring'}})); adoptFilter(filter); tab = initialTab; resetPage(); await refreshTab(); return; }
         requests = new AbortController();
         const active = ++generation; opening = true;
         try {
             await management.unlock(requests.signal);
             if (active !== generation || requests.signal.aborted || !authorized()) return;
-            tab = initialTab; source = filter.source || '';
+            tab = initialTab; adoptFilter(filter);
             dialog = modal.open({ document, id: 'monitoring-modal', title: 'Monitoring', maxWidth: 980, bodyClass: 'modal-body monitoring-body', initialHtml: build(), onClose: wipe });
             button?.setAttribute('aria-expanded', 'true');
             dialog.body.addEventListener('click', event => {
                 if (!(event.target instanceof Element)) return;
+                const inspect = event.target.closest('[data-inspect-connection]')?.getAttribute('data-inspect-connection'); if(inspect)document.dispatchEvent(new CustomEvent('bpm:inspect-connection',{detail:{connection_id:inspect}}));
                 const selected = event.target.closest('[data-monitoring-tab]')?.getAttribute('data-monitoring-tab');
                 if (selected && tabs.includes(selected)) { tab = /** @type {Tab} */ (selected); message = ''; renderMessage(); void refreshTab(); }
+                const related = event.target.closest('[data-alert-related]')?.getAttribute('data-alert-related'); if(related){const time=Number(related); range={from:Math.max(Math.floor(Date.now()/1000)-2592000,time-600),to:Math.min(Math.floor(Date.now()/1000),time+3600)};tab='history';source=kind=search=exactHost=connectionId=actionId='';resetPage();void refreshTab();}
                 const id = event.target.closest('[data-alert-ack]')?.getAttribute('data-alert-ack');
                 if (id) void mutate('/api/alerts', { id }, async () => {
                     inbox = await /** @type {Promise<AlertInbox>} */ (getAdminJson('/api/alerts', { signal: requests.signal }, 15000));
@@ -328,12 +358,15 @@ export function create({ management, document = globalThis.document }) {
         } catch (error) { if (active === generation && !requests.signal.aborted) { message = errorMessage(error); renderMessage(); } }
         finally { if (active === generation) opening = false; }
     }
-    function onButton() { void open(); }
+    /** @param {{source?:string;host?:string;connection_id?:string;action_id?:string;from?:number;to?:number}} filter */
+    function adoptFilter(filter) { if(!Object.keys(filter).length)return; source=filter.source||'';exactHost=filter.host||'';connectionId=filter.connection_id||'';actionId=filter.action_id||''; if(typeof filter.from==='number'&&typeof filter.to==='number'&&Number.isFinite(filter.from)&&Number.isFinite(filter.to)&&filter.to>filter.from)range={from:filter.from,to:filter.to}; }
+    function onWorkspace() { if(dialog?.isOpen() && document.body.dataset.workspace==='monitoring' && authorized()) void refreshTab(); }
+    function onButton() { void open(tab); }
     /** @param {Event} event */
     function onRequest(event) {
-        const detail = /** @type {CustomEvent<{tab?:Tab;kind?:string}>} */ (event).detail;
+        const detail = /** @type {CustomEvent<{tab?:Tab;kind?:string;host?:string;connection_id?:string;action_id?:string;from?:number;to?:number}>} */ (event).detail;
         if (!detail || !tabs.includes(detail.tab || '')) return;
-        void open(detail.tab, { source: detail.kind === 'policy' ? 'policy' : '' });
+        void open(detail.tab, { ...detail, source: detail.kind === 'policy' ? 'policy' : '' });
     }
     function onVisibility() { stopTimer(); if (document.hidden) close(false); else if (authorized()) void poll(); }
     function onPageHide() { clearPrivate(); }
@@ -346,6 +379,7 @@ export function create({ management, document = globalThis.document }) {
         unsubscribe = management.subscribe(next => { state = next; stopTimer(); if (!state.authenticated || state.signal.aborted) clearPrivate(); else { renderBadge(); if (authorized()) void poll(); } });
         document.addEventListener('visibilitychange', onVisibility);
         document.addEventListener('bpm:open-monitoring', onRequest);
+        document.addEventListener('bpm:workspace-change',onWorkspace);
         clock.addEventListener('pagehide', onPageHide);
         renderBadge(); if (authorized()) void poll();
     }
@@ -355,6 +389,7 @@ export function create({ management, document = globalThis.document }) {
         button?.removeEventListener('click', onButton);
         document.removeEventListener('visibilitychange', onVisibility); clock.removeEventListener('pagehide', onPageHide);
         document.removeEventListener('bpm:open-monitoring', onRequest);
+        document.removeEventListener('bpm:workspace-change',onWorkspace);
     }
     return Object.freeze({ init, open, close, dispose });
 }
