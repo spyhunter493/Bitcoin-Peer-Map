@@ -39,8 +39,10 @@ grant access by itself.
 ## Verify and restore offline
 
 Use the helper from a checkout of the matching release, with Docker Compose
-configured for that BPM instance. It uses the configured image and runs recovery
-without contacting the node or external services. Keep the downloaded file outside the application volume.
+configured for that BPM instance and its matching image already installed
+locally. The helper uses that image without pulling or changing it automatically,
+and runs recovery without contacting the node or external services. Keep the
+downloaded file outside the application volume.
 
 ```bash
 docker compose stop bpm

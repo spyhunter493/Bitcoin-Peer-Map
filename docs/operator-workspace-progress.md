@@ -5,7 +5,7 @@
 - Repository: `/home/projects/bpm`; branch: `codex/operator-workspace-recovery`.
 - Starting commit: `0f0d2ec1f2aedf2a66bb7f96f62f1074b46e17f1` (v2.2.0).
 - Approved scope and decisions: [implementation plan](operator-workspace-plan.md).
-- Current phase: all eight workstreams implemented, independently reviewed and locally validated. Short before/after measurements are complete. Next: combined PR/required CI/merge/release. Production stays untouched.
+- Current phase: all eight workstreams merged in [PR68](https://github.com/spyhunter493/Bitcoin-Peer-Map/pull/68), with all nine required CI jobs passing. Release image validation found an offline-helper image-pull defect; a scoped hotfix and v2.3.1 patch publication are in progress. Production stays untouched.
 - Before continuing, read `/home/projects/AGENTS.md`, this file, the plan, `git status --short`, and recent commits. Preserve unfinished changes and inspect live agent ownership before editing their files.
 - Runtime: Node `>=26 <27`; available tested binary `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin/node`. Put that directory first in PATH for npm/tests.
 - Production is not to be deployed or reconfigured as part of implementation validation. No extended soak or extra release gate.
@@ -34,7 +34,7 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - [x] Integrate API/OpenAPI/generated contracts and cross-feature lifecycle.
 - [x] Focused backend/frontend/browser checks.
 - [x] Local backend/unit/layout/types/contracts/Compose suites, production container and recovery round trip.
-- [ ] Required GitHub CI, including all three engines' full browser-security cases.
+- [x] Required GitHub CI, including all three engines' full browser-security cases.
 - [x] Short before/after performance measurements (no soak).
 - [x] Documentation and final review.
 - [ ] Combined PR/release workflow; production deployment remains separate.
@@ -84,6 +84,14 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Agents have been interrupted by usage limits; `res` continues this checklist. Never infer completion from files merely existing or a focused suite passing.
 - Latest resume: every implementation workstream, independent review and local check is complete. Donut/table fitting uses top122 instead of an unaccounted margin; full layout confirms the fix. Backend637, units179, Compose40, Chromium41 and Firefox/WebKit8 focused cases pass. The24-scenario baseline/current benchmark completed successfully and its report is committed with this checkpoint. Next: push this branch, open the combined PR, wait for all required CI (including full cross-engine browser-security), merge its exact head, publish the next minor release (latest verifiedv2.2.0), verify GHCR version/SHA/latest indexes. Production deployment is separate.
 - Publication progress is updated locally in `.git/operator-workspace-delivery.json` and in GitHub, avoiding documentation-only commits restarting CI. Read that file and refresh live PR/release status before resuming publication. No production deployment is authorized by this plan.
+
+## Release validation follow-up
+
+- PR68 merged at242b7dc after all nine jobs passed in [CI47242842407](https://github.com/spyhunter493/Bitcoin-Peer-Map/actions/runs/47242842407). Local full Chromium security also passed6/6; focused Firefox/WebKit8/8 and Chromium layout41/41 remain green.
+- v2.3.0 was tagged at that exact merge. Its image workflow failed before publication: the Docker-only recovery helper's `docker compose run` implicitly tried to pull the local release candidate from Docker Hub on the ARM/containerd runner. App/backup validation had passed; the failure occurred before the helper's archive CLI ran.
+- A local real-Docker reproduction using an existing image and `pull_policy: always` reproduced the same failure in5seconds. Both offline commands must explicitly use `--pull never`; a regression retains that policy to prove they use the installed image. No app, image-content or policy logic changes are needed.
+- Follow-up branch: `codex/recovery-local-image`. The published v2.3.0 tag remains unchanged. Complete focused deployment and container validation, hotfix PR/CI/merge, then publish v2.3.1 and verify version/full-SHA/latest multi-architecture indexes. Exact current publication state is in the local delivery JSON.
+- Hotfix ad78015 adds `--pull never` to both recovery commands. The original script reproduced the registry-pull failure; the focused shell regression and complete production-container suite now pass, including real verify/restore with `pull_policy: always` and subsequent Compose startup. Application source is unchanged from PR68.
 
 ## Resolved independent review findings
 
