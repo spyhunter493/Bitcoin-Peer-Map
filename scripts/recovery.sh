@@ -46,7 +46,7 @@ volume_owned=true
 [ -z "$(docker compose ps --status running --quiet bpm)" ] && [ -z "$(docker ps --quiet --filter "volume=$target_volume")" ] || { echo 'A service started during recovery preparation. Stop it before trying again.' >&2; exit 1; }
 
 if [ "$command_name" = restore ]; then
-    BPM_DATA_VOLUME="$target_volume" docker compose run --rm --no-deps -T --entrypoint node \
+    BPM_DATA_VOLUME="$target_volume" docker compose run --pull never --rm --no-deps -T --entrypoint node \
         --volume "$target_volume:/var/lib/bitcoin-peer-map" --volume "$scratch_dir/input.bpmbackup:/recovery-input.bpmbackup:ro" \
         bpm src/server/backup/cli.ts restore-configured --archive /recovery-input.bpmbackup --target /var/lib/bitcoin-peer-map --service-stopped
     installed=true
@@ -54,7 +54,7 @@ if [ "$command_name" = restore ]; then
     echo "Start: BPM_DATA_VOLUME='$target_volume' docker compose up -d bpm"
     echo 'Rollback: stop BPM, then start with the previous BPM_DATA_VOLUME value.'
 else
-    BPM_DATA_VOLUME="$target_volume" docker compose run --rm --no-deps -T --entrypoint node \
+    BPM_DATA_VOLUME="$target_volume" docker compose run --pull never --rm --no-deps -T --entrypoint node \
         --volume "$target_volume:/var/lib/bitcoin-peer-map" --volume "$scratch_dir/input.bpmbackup:/recovery-input.bpmbackup:ro" \
         bpm src/server/backup/cli.ts verify --archive /recovery-input.bpmbackup --target /var/lib/bitcoin-peer-map
     echo 'Backup verified.'

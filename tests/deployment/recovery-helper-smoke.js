@@ -66,6 +66,8 @@ export async function runRecoveryHelperSmoke({ image, platform } = {}) {
         await writeFile(join(directory, 'compose.override.yaml'), `services:
   bpm:
 ${platform ? `    platform: ${JSON.stringify(platform)}\n` : ''}    network_mode: host
+    # Recovery must override an inherited pull policy for local release images.
+    pull_policy: always
     ports: !reset []
     restart: "no"
     environment:
