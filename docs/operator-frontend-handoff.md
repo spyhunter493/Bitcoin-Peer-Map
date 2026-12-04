@@ -48,3 +48,14 @@ Owner: frontend agent; branch codex/operator-workspace-recovery. Read approved p
 - Live Overview values refresh only while the selected full identity still matches; private networks retain privacy presentation and shared service definitions. Notes controls/drafts are untouched by peer updates.
 - Six peer leaf helpers migrated to the full-page inspector. Initial focused harness: DOM/search/lifecycle passed; Views had an obsolete auto-focused-distribution close (fixed), Bandwidth initializer overwrote its later customization (fixed), Accuracy needs a visibility diagnostic after Back. Inline Chain Tips/peer inspector expectations migrated. New broad layout pass pending.
 - Source freeze for container build: app.js + inspector.js follow-up is ready; further work is test migration unless a real behavior defect is established.
+
+## Broad layout run interrupted for root source fix
+
+`/tmp/bpm-layout-operator-full.log`: serial full layout stopped with SIGINT after six suites passed (responsive controls, Table Settings, peer refresh, peer views, search/export, bandwidth). It is NOT a full pass. Initial Dashboard interactions failed actual donut clearance: workspace.css used margin-top70 while existing fit calculation reads computed top. Changed the same visual offset to top122/margin0 so it participates in viewport fitting; focused rerun pending. Accuracy diagnostic established a real stale selected-ID map filter on return from Inspector; root fixed navigation preservation flag (10 unit tests passed) and committed7c567c9. Remaining full layout/keyboard adaptations pending.
+
+## Final layout migration checkpoint
+
+- Dashboard interactions focused PASS: 2 tests,0failures16.1s (/tmp/bpm-dashboard-workspace.log), validating donut clearance and migrated full-page NodeTools/peer confirmation interactions. Donut CSS now uses computed top122 rather than an ignored margin offset.
+- Six peer helpers now seed legacy customized columns where their purpose needs old advanced cells, and use full-page inspector/Back. Repeated inspector lifecycle (25 opens per public/private context), live overview/scroll and ended actions passed the initial focused harness. Keyboard private details adapted too.
+- Sticky ended state added to prevent a previously ended/reused selection from reactivating after a later matching tuple; dedicated inspector case now exercises this. Full serial layout is next and will validate this final follow-up.
+- Width geometry assertions added for1280/1920/390 and640CSSpx (200% equivalent of1280) in the operator suite.

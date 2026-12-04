@@ -48,6 +48,12 @@ export default async function assertOperatorWorkspace(browser, baseUrl) {
         await page.locator('.monitoring-health-card').first().waitFor();
         assert.match(await page.locator('#monitoring-overview').textContent(),/BPM process/);
         assert.match(await page.locator('#monitoring-overview').textContent(),/BPM data volume/);
+        for(const width of [1280,1920,390,640]){
+            await page.setViewportSize({width,height:900});
+            const geometry=await page.locator('#operator-workspace').evaluate(element=>{const rect=element.getBoundingClientRect();return{left:rect.left,right:rect.right,width:innerWidth,overflow:element.scrollWidth>element.clientWidth+1};});
+            assert.ok(geometry.left>=0&&geometry.right<=geometry.width&&!geometry.overflow,`workspace fits ${width}px (640px covers a 1280px display at 200%): ${JSON.stringify(geometry)}`);
+        }
+        await page.setViewportSize({width:1440,height:1000});
         await page.locator('#monitoring-tab-history').click();
         await page.locator('#monitoring-history-results .monitoring-event').first().waitFor();
         await page.locator('#monitoring-recording-toggle').click();

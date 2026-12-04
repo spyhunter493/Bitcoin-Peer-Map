@@ -60,6 +60,10 @@ export default async function assertOperatorInspector(browser, baseUrl) {
         assert.equal(await page.locator('#inspector-notes textarea').inputValue(),'Unsaved private note');
         await page.locator('[data-inspector-tab="overview"]').click();
         assert.equal(await page.locator('#inspector-disconnect').count(),0,'a reused peer ID cannot leave an actionable current-connection control');
+        await page.evaluate(async original=>{const revision=document.body.dataset.assetRevision;const{dashboard}=await import(`/static/v/${revision}/js/core/dashboard-state.js`);dashboard.replace(dashboard.peers.map(peer=>peer.id===1?{...peer,conntime:original.conntime,session_id:original.session_id}:peer));document.dispatchEvent(new Event('bpm:peers-updated'));},selected);
+        await page.locator('[data-inspector-tab="notes"]').click();await page.locator('#inspector-notes').waitFor();await page.locator('[data-inspector-tab="overview"]').click();
+        assert.equal(await page.locator('#inspector-disconnect').count(),0,'an ended selection is not silently reactivated by a later identical tuple');
+        assert.equal(await page.locator('#inspector-status').isVisible(),true);
         assert.equal(annotationWrites,0,'drafts and snapshot changes never write operator metadata');
         hold=true;const ready=new Promise(resolve=>{started=resolve;});const complete=new Promise(resolve=>{finished=resolve;});
         await page.locator('[data-inspector-tab="timeline"]').click();await ready;

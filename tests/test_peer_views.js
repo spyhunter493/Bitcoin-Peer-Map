@@ -4,6 +4,8 @@ export default async function assertPeerViews(browser, baseUrl) {
     const context = await browser.newContext({ viewport: { width: 1638, height: 900 } });
     await context.addInitScript(() => {
         localStorage.setItem('bpm.antarcticaDisclaimerSeen', 'true');
+        // Exercise an existing customized table independently of the new Essential default.
+        if(!localStorage.getItem('bpm.peerTable.display'))localStorage.setItem('bpm.peerTable.display', JSON.stringify({visibleColumns:["id", "network", "conntime_fmt", "connection_type", "addr", "subver", "services_abbrev", "city", "regionName", "country", "continent", "isp", "ping_ms", "bytessent_fmt", "tx_bps", "bytesrecv_fmt", "rx_bps", "in_addrman"]}));
         const original = window.setInterval;
         window.setInterval = (handler, interval, ...args) => {
             if (interval === 10000) {
@@ -123,7 +125,7 @@ export default async function assertPeerViews(browser, baseUrl) {
             await safe();
             await page.keyboard.press('Escape');
         }
-        await page.click('#as-focused-close');
+        if(await page.locator('#as-focused-close').isVisible())await page.click('#as-focused-close');
         await page.click('#as-donut-center');
         // Assert table contents, not just counts, through both connection-direction filters.
         for (const [selector, direction] of [['.as-conn-dir-row', 'IN'], ['.as-conn-out-row', 'OUT']]) {
@@ -149,15 +151,15 @@ export default async function assertPeerViews(browser, baseUrl) {
             await page.keyboard.press('Escape');
         }
 
-        await page.click('#as-focused-close');
+        if(await page.locator('#as-focused-close').isVisible())await page.click('#as-focused-close');
         const publicPeer = peers.find(peer => peer.network === 'ipv4');
         await page.locator(`#peer-tbody tr[data-id="${publicPeer.id}"]`).click();
-        await page.waitForSelector('.peer-detail-popup.visible');
+        await page.waitForSelector('#workspace-inspector:not([hidden])');
         await safe();
-        assert.ok((await page.locator('.peer-detail-popup').textContent()).includes(hostile));
+        assert.ok((await page.locator('#workspace-inspector:not([hidden])').textContent()).includes(hostile));
         await page.keyboard.press('Escape');
 
-        await page.click('#as-focused-close');
+        if(await page.locator('#as-focused-close').isVisible())await page.click('#as-focused-close');
 
         // Private overview, software drill-down, network panel, and full peer details.
         await page.click('#pn-mini-donut');
@@ -205,23 +207,27 @@ export default async function assertPeerViews(browser, baseUrl) {
 
         // A departed insight peer must release its pinned rectangle and lines.
         await page.locator('#pn-detail-body .pn-insight-row').first().click();
-        await page.waitForSelector('#pn-insight-rect.visible');
+        await page.locator('#workspace-inspector:not([hidden])').waitFor();
+        assert.equal(await page.locator('#pn-insight-rect').evaluate(element=>element.classList.contains('visible')),true);
         const remainingPrivate = peers.filter(peer => ['onion', 'i2p', 'cjdns'].includes(peer.network));
         peers = peers.filter(peer => !remainingPrivate.includes(peer));
         await poll();
         await page.waitForFunction(() => !document.getElementById('pn-insight-rect').classList.contains('visible'));
         peers = peers.concat(remainingPrivate);
         await poll();
+        await page.locator('#inspector-back').click();await page.waitForFunction(()=>document.body.dataset.workspace==='dashboard');
         await page.locator('#pn-donut-svg .pn-donut-segment').first().dispatchEvent('click');
         await page.waitForSelector('#pn-detail-back:not(.hidden)');
         await safe();
         await page.locator('#peer-tbody tr[data-id]').first().click();
-        await page.waitForSelector('.peer-detail-popup.visible');
+        await page.waitForSelector('#workspace-inspector:not([hidden])');
         await safe();
-        assert.ok((await page.locator('.peer-detail-popup').textContent()).includes(hostile));
+        assert.ok((await page.locator('#workspace-inspector:not([hidden])').textContent()).includes(hostile));
         peers = peers.filter(peer => !['onion', 'i2p', 'cjdns'].includes(peer.network));
         await poll();
-        await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+        await page.locator('#inspector-status').waitFor({state:'visible'});
+        assert.equal(await page.locator('#inspector-disconnect').isDisabled(),true,'ended connections retain historical details and disable actions');
+        await page.locator('#inspector-back').click();await page.waitForFunction(()=>document.body.dataset.workspace==='dashboard');
         assert.strictEqual(await page.locator('#peer-tbody tr[data-id]').count(), 0);
         await safe();
     } finally {

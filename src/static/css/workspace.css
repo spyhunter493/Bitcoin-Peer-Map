@@ -26,7 +26,7 @@ body[data-workspace]:not([data-workspace="dashboard"]) #pn-container,
 body[data-workspace]:not([data-workspace="dashboard"]) #pn-detail-panel { visibility: hidden; pointer-events: none; }
 body[data-workspace]:not([data-workspace="dashboard"]):not([data-workspace="peers"]) > #peer-panel { visibility: hidden; pointer-events: none; }
 body[data-workspace="dashboard"] .map-hud { top: 136px; }
-body[data-workspace="dashboard"] #as-distribution-container { margin-top: 70px; }
+body[data-workspace="dashboard"] #as-distribution-container { top: 122px; margin-top: 0; }
 #workspace-peers-host #peer-panel { position: relative; inset: auto; max-height: none; width: 100%; background: var(--bg-deep); }
 #workspace-peers-host .peer-panel-body { max-height: none !important; display: block !important; }
 #workspace-peers-host .peer-table-wrap { max-height: calc(100vh - 300px); min-height: 200px; }

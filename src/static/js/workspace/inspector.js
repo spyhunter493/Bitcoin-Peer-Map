@@ -6,7 +6,7 @@ import { connectionTypes } from '../core/format.js';
 import { coverage, eventRows, date } from '../monitoring/presentation.js';
 
 /** @typedef {import('../../../server/monitoring/types').HistoryConnection} Connection */
-/** @typedef {{peer:import('../types').Peer|null;connection:Connection|null;origin:unknown;tab:string;from:number;to:number;timelineScope?:'connection'|'address';noteDraft?:{address:string;label:string;note:string;revision:number}}} Selection */
+/** @typedef {{peer:import('../types').Peer|null;connection:Connection|null;origin:unknown;tab:string;from:number;to:number;ended?:boolean;timelineScope?:'connection'|'address';noteDraft?:{address:string;label:string;note:string;revision:number}}} Selection */
 /** @param {{management:import('../types').ManagementController;workspace:ReturnType<typeof import('./controller.js').create>;getPeer:(id:number)=>import('../types').Peer|undefined;document?:Document}} options */
 export function create({ management, workspace, getPeer, document = globalThis.document }) {
     const host = document.getElementById('workspace-inspector-host');
@@ -20,7 +20,7 @@ export function create({ management, workspace, getPeer, document = globalThis.d
     /** @param {number} current */
     function active(current) { return generation === current && !requests.signal.aborted && workspace.getSection() === 'inspector' && !document.hidden; }
     function currentPeer() {
-        if (!selection?.peer) return null;
+        if (!selection?.peer || selection.ended) return null;
         const current = getPeer(selection.peer.id);
         return current && identity(current) === identity(selection.peer) ? current : null;
     }
@@ -143,6 +143,7 @@ export function create({ management, workspace, getPeer, document = globalThis.d
     function onPeersUpdated() {
         if(!selection?.peer || workspace.getSection()!=='inspector')return;
         const peer=currentPeer();const ended = !peer;
+        if(ended){selection.ended=true;context();}
         if(peer&&selection.tab==='overview'){const details=host?.querySelector('.workspace-inspector-details');if(details){const html=renderPeerDetails(peer,{serviceFlags,connectionTypeLabels:connectionTypes,privateNetwork:peer.is_public===false}).html;if(details.innerHTML!==html)details.innerHTML=html;}}
         const status = host?.querySelector('#inspector-status'); if(status instanceof HTMLElement)status.hidden=!ended;
         const disconnect = host?.querySelector('#inspector-disconnect'); if(disconnect instanceof HTMLButtonElement)disconnect.disabled=ended;

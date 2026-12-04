@@ -4,6 +4,8 @@ export default async function assertTableDom(browser, baseUrl) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await context.addInitScript(() => {
         localStorage.setItem('bpm.antarcticaDisclaimerSeen', 'true');
+        // Exercise an existing customized table independently of the new Essential default.
+        if(!localStorage.getItem('bpm.peerTable.display'))localStorage.setItem('bpm.peerTable.display', JSON.stringify({visibleColumns:["id", "network", "conntime_fmt", "connection_type", "addr", "subver", "services_abbrev", "city", "regionName", "country", "continent", "isp", "ping_ms", "bytessent_fmt", "tx_bps", "bytesrecv_fmt", "rx_bps", "in_addrman"]}));
         const original = window.setInterval.bind(window);
         window.setInterval = (handler, interval, ...args) => {
             if (interval === 10000) {
@@ -118,15 +120,14 @@ export default async function assertTableDom(browser, baseUrl) {
         const details = page.locator('#peer-tbody tr[data-id="1"] button[data-action="details"]');
         await details.focus();
         await page.keyboard.press('Enter');
-        await page.waitForSelector('.peer-detail-popup.visible');
-        assert.match(await page.locator('.peer-detail-popup').textContent(), /Ping—/);
+        await page.waitForSelector('#workspace-inspector:not([hidden])');
+        assert.match(await page.locator('#workspace-inspector:not([hidden])').textContent(), /Ping—/);
         assert.equal(await page.locator('#disconnect-dialog').count(), 0);
         await page.keyboard.press('Escape');
-        await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+        await page.waitForSelector('#workspace-inspector:not([hidden])', { state: 'detached' });
         assert.equal(await details.evaluate(button => button === document.activeElement), true,
             'Escape restores the invoking Details button; focused: ' + await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300)));
-        await page.locator('#as-focused-close').focus();
-        await page.keyboard.press('Enter');
+        if(await page.locator('#as-focused-close').isVisible()){await page.locator('#as-focused-close').focus();await page.keyboard.press('Enter');}
         peers = [null, 0.4, 0].map((ping_ms, index) => ({ ...peers[0], id: index + 1,
             network: 'onion', location_status: 'private', lat: null, lon: null, as: '', ping_ms,
         }));
@@ -158,10 +159,10 @@ export default async function assertTableDom(browser, baseUrl) {
         const unlocatedDetails = page.locator('#peer-tbody tr[data-id="11"] button[data-action="details"]');
         await unlocatedDetails.focus();
         await page.keyboard.press('Enter');
-        await page.waitForSelector('.peer-detail-popup.visible');
-        assert.match(await page.locator('.peer-detail-popup').textContent(), /Peer #11/);
+        await page.waitForSelector('#workspace-inspector:not([hidden])');
+        assert.match(await page.locator('#workspace-inspector:not([hidden])').textContent(), /Peer #11/);
         await page.keyboard.press('Escape');
-        await page.waitForSelector('.peer-detail-popup', { state: 'detached' });
+        await page.waitForSelector('#workspace-inspector:not([hidden])', { state: 'detached' });
 
         await unlocatedDetails.focus();
         peers = [];
