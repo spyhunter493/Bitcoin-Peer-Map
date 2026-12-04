@@ -22,8 +22,7 @@
 
 ## Remaining
 
-1. Finish serial full Chromium layout, focused Firefox/WebKit workspace/inspector/recovery/performance tests, and CI browser-security checks. Frozen-checkpoint static/modal/zoom Firefox and integrated large-peer/static rendering checks already passed.
-2. Run updated same-harness baseline/final benchmark. It now dismisses the known disclaimer, rejects covered scenes, counts map frames/redraws and covers full/reduced/static/OS-reduced at14/125/500 peers.
-3. Record final geometry/browser/performance evidence in central progress, then complete approved combined PR/CI/merge/release workflow.
+1. Required GitHub CI browser-security and combined PR/merge/release workflow. All local checks are complete: Chromium layout41/41, focused Firefox4/4 and WebKit4/4, backend637, units179, types/contracts/assets/Compose and latest production image/recovery smoke pass.
+2. Benchmark evidence is complete in [performance comparison](operator-workspace-performance.md), using the same harness for12 baseline/current pairs. Static records0 idle map callbacks; OS reduced motion schedules only3 callbacks for its3 redraws. Central progress and local `.git/operator-workspace-delivery.json` track publication.
 
 No production changes, soak, push, PR or release performed.

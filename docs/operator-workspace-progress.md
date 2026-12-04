@@ -5,7 +5,7 @@
 - Repository: `/home/projects/bpm`; branch: `codex/operator-workspace-recovery`.
 - Starting commit: `0f0d2ec1f2aedf2a66bb7f96f62f1074b46e17f1` (v2.2.0).
 - Approved scope and decisions: [implementation plan](operator-workspace-plan.md).
-- Current phase: all eight workstreams implemented; resolving final history review findings and migrating browser regressions to the full-page UI. Not ready to merge yet.
+- Current phase: all eight workstreams implemented, independently reviewed and locally validated. Short before/after measurements are complete. Next: combined PR/required CI/merge/release. Production stays untouched.
 - Before continuing, read `/home/projects/AGENTS.md`, this file, the plan, `git status --short`, and recent commits. Preserve unfinished changes and inspect live agent ownership before editing their files.
 - Runtime: Node `>=26 <27`; available tested binary `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin/node`. Put that directory first in PATH for npm/tests.
 - Production is not to be deployed or reconfigured as part of implementation validation. No extended soak or extra release gate.
@@ -14,10 +14,10 @@
 
 | Workstream | Owner | Status |
 | --- | --- | --- |
-| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Core and boundary checks committed; three independent review fixes implemented, regressions and final full server suite pending |
-| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Source checkpoint da78073 committed; Essential presets, drafts and exact/address history pass Chromium; old browser helpers being migrated |
-| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Docker-only helper and extended production recovery smoke committed;17 focused tests and Chromium/Firefox recovery UI pass; map browser helper migration active |
-| Event-driven rendering, directional diversity, backup HTTP/runtime integration and final validation | root | Integration3330aaa/follow-up47ce569 committed; map-origin restoration added with9 passing units; complete browser/container/performance verification pending |
+| Connection/action identity, history v2, policy outcomes, operational diagnostics, server API/contracts | backend agent | Complete; critical fixes b972c41 independently reviewed;637 backend tests pass |
+| Full-page workspace, shared table, inspector, charts, health UI, readability | frontend agent | Complete through5f4b553;41 Chromium layout checks and focused Firefox/WebKit cases pass |
+| Backup format, capture coordination, offline recovery, browser preferences | recovery agent | Complete; real Docker-only helper and subsequent Compose startup pass;8 cross-engine focused cases pass |
+| Event-driven rendering, directional diversity, backup HTTP/runtime integration and final validation | root | Complete; latest image/restore smoke,179 units and contracts pass; final performance artifact and GitHub delivery pending |
 
 Agents must report exact files, validation, interfaces, and remaining integration here or in their handoff. Root owns this progress file and final integration.
 
@@ -33,9 +33,10 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - [x] 8. Event-driven idle/hidden/static rendering without duplicate loops.
 - [x] Integrate API/OpenAPI/generated contracts and cross-feature lifecycle.
 - [x] Focused backend/frontend/browser checks.
-- [ ] Full normal CI-equivalent suites, production container and recovery round trip.
-- [ ] Short before/after performance measurements (no soak).
-- [ ] Documentation and final review.
+- [x] Local backend/unit/layout/types/contracts/Compose suites, production container and recovery round trip.
+- [ ] Required GitHub CI, including all three engines' full browser-security cases.
+- [x] Short before/after performance measurements (no soak).
+- [x] Documentation and final review.
 - [ ] Combined PR/release workflow; production deployment remains separate.
 
 ## Validation log
@@ -53,6 +54,9 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Independent targeted review of history fixes b972c41 found no remaining actionable defects; independent retention/v2 rerun19/19 passed. Live rows/open intervals, every affected scope, overflow censoring/completed horizons and pruned-link classification were verified.
 - Latest root browser cases: large500-peer table/rendering passes (~21s), standalone distribution disposal passes (~2s); `/tmp/bpm-operator-large-final.log`, `/tmp/bpm-operator-disposal-final.log`.
 - Production image build succeeded; full `test:container` passed, including real backup/download/offline restore, source-volume fingerprints, mounted secrets and actual Docker-only helper verify/restore followed by normal Compose startup. Helper tests committed2c308d9; all temporary test volumes/containers were removed. Compose40/40 also passed.
+- Final frozen client source5f4b553: full serial Chromium layout41/41 passed in319.96s (`/tmp/bpm-layout-operator-final.log`), including1280/1920/390/640CSSpx geometry, inspector sticky ended identity, Back/filter/draft behavior and parked rendering. Whole units179/179, types/syntax/API/assets and rebuilt production image smoke pass. Final local image digest `sha256:c9ec662b04c16dc2ff0c0295cb23405531202cb66fe44f77e0ea1d74f115d6bc`.
+- Focused Firefox4/4 and WebKit4/4 pass: operator workspace, inspector, recovery, performance presets. Logs `/tmp/bpm-operator-final-firefox.log` and `/tmp/bpm-operator-final-webkit.log`. WebKit used cached Noble libraries with current browser/Node26 mounts. Both browsers and the container exited cleanly before benchmark.
+- Same-harness before/after comparison complete:12 paired scenarios,3-second samples after6-second settling,14/125/500 peers across Full/Reduced/Static/OS reduced motion. Static map callbacks fell from180–181 to0; full-visual redraw cadence was retained; OS reduced-motion callbacks181→3 with its3 redraws retained. All unchanged polls had0 table mutations. See [performance evidence and reproduction](operator-workspace-performance.md).
 - Later peer-accuracy browser regression found the legacy popup selection side effect leaking into the new inspector: Back retained a one-peer map filter. Fixed7c567c9 by preserving dashboard selection/camera when opening a full-page inspector; legacy floating fallback is unchanged. Navigation10/10 and whole types pass. Final layout includes the updated500-peer prior-network-filter assertion.
 - Full backend run:630 tests,629 passed,1 failed on an old GeoIP500 expectation after broader private management handling. Full frontend units:177 tests,176 passed,1 failed on a legacy fixture with no distribution direction. Both corrected (sanitized503 management failure and defaultAll for absent direction); focused follow-up53/53 passed, `/tmp/bpm-operator-followup.log`. Final full reruns remain required after source freeze.
 - Performance preset + parked rendering browser checks passed Chromium and Firefox sequentially; explicit direction-control assertions added afterward and will be included in final browser runs.
@@ -78,9 +82,10 @@ Agents must report exact files, validation, interfaces, and remaining integratio
 - Map inspection origin now preserves the original clicked region and camera before selection clears it. Back resolves current live membership, including arrivals after every original peer left;9 navigation units pass. Recovery agent owns focused MapGroups/Input checks; root owns dashboard-performance and standalone distribution-lifecycle checks. Frontend owns remaining peer helpers and full layout registration.
 - Final ordering: finish/review backend pruning fixes; complete browser helper migrations; full backend/unit/types/API/assets/Compose/layout/security suites; production image and real backup/restore smoke; actual Docker-only helper/Compose fresh-volume startup; short same-harness performance comparison; docs/review/combined PR/required CI/merge/release. Production stays untouched.
 - Agents have been interrupted by usage limits; `res` continues this checklist. Never infer completion from files merely existing or a focused suite passing.
-- Latest resume: backend and container validation complete; frontend is diagnosing donut/table fitting at1638x728 and finishing old-helper migrations before full serial Chromium layout. Pending focused Firefox/WebKit four-case harness `/tmp/bpm-operator-cross-engine.mjs` is prepared and assigned to recovery agent after frontend releases the browser. Root then runs same-harness baseline/final short benchmark, updates docs/handoffs, and completes PR/CI/merge/release. No GitHub publication or production deployment yet.
+- Latest resume: every implementation workstream, independent review and local check is complete. Donut/table fitting uses top122 instead of an unaccounted margin; full layout confirms the fix. Backend637, units179, Compose40, Chromium41 and Firefox/WebKit8 focused cases pass. The24-scenario baseline/current benchmark completed successfully and its report is committed with this checkpoint. Next: push this branch, open the combined PR, wait for all required CI (including full cross-engine browser-security), merge its exact head, publish the next minor release (latest verifiedv2.2.0), verify GHCR version/SHA/latest indexes. Production deployment is separate.
+- Publication progress is updated locally in `.git/operator-workspace-delivery.json` and in GitHub, avoiding documentation-only commits restarting CI. Read that file and refresh live PR/release status before resuming publication. No production deployment is authorized by this plan.
 
-## Active review findings to resolve before final validation
+## Resolved independent review findings
 
 Independent reviewer `operator_integration_review` reproduced three real backend boundary defects. All three are fixed in b972c41, with25 affected regressions passing, followed by637 full backend checks. Independent reviewer `history_final_review` confirmed the fixes with19 focused passing checks:
 
