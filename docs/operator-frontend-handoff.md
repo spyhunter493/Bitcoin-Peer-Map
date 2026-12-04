@@ -1,61 +1,44 @@
-# Frontend implementation checkpoint
+# Frontend implementation handoff
 
-Owner: frontend agent; branch codex/operator-workspace-recovery. Read approved plan/progress before resuming.
+Frontend scope is complete and committed on `codex/operator-workspace-recovery`.
+The full Chromium layout suite passed at the final source checkpoint. No production changes were made.
 
-## Implemented checkpoint
+## Delivered
 
-- Workspace/controller + optional core/modal surface provider: five primary navigation sections; one peer table DOM/controller moved for Expand; safe browser-history names/opaque keys with in-memory private contexts; density; Node tools routing; Escape closes long surfaces while auth/action confirmations remain modal.
-- Template/CSS full-page hosts/navigation/global policy toolbar and readability. Root distribution-direction CSS linked.
-- App wiring to root map create({onInspectPeer}), getPeer/getPeers/setVisible/requestDisconnect and recovery mount/unmount.
-- Unified inspector Overview/Timeline/Policy/Keep & notes, exact inspection POST, identity-based ended-action protection, bounded history, existing revision-checked Keep/notes writes. Peers-updated updates ended status without replacing notes drafts; own/admin signal combination; hidden/revocation cleanup.
-- Monitoring Overview/status cards, absolute history scopes, alert/event/inspector links, bounded interactive SVG charts with pointer/keyboard selection/related-events navigation, partial sample breaks, retry/stale labels.
-- Policy Results UI with request lifecycle/cohort/return bands/horizon denominators, attempts and activity/chart/inspection drilldowns.
-- Browser fixtures extended all new monitoring routes/types and operation diagnostics; MONITORING_REQUESTS backup entries added per root. New operator workspace browser suite + recovery suite registered layout/security; monitoring unit coverage added.
-- Old policy/monitoring/savedviews/persistent-auth browser tests partially adapted to primary nav/full-page semantics. Node tools tests are recovery-agent-owned; performance test root-owned.
+- Full-page Dashboard, Peers, Inbound policy, Monitoring and Node tools navigation. Peers expands the same live table DOM/controller; Dashboard keeps its collapsible table and camera state. The map is parked outside Dashboard through root's visibility API.
+- Safe Back/Forward, focus and per-section scroll restoration. Browser history contains only allowlisted section/tab names and opaque keys; private selection, searches, responses and drafts stay in authenticated memory and clear on revocation.
+- One peer inspector from table/map/distribution/private/policy/history. Overview uses current viewing access; Timeline, Policy and Keep notes require management. Exact connection history is separate from same-address/legacy records and a bounded list of other retained connections. Ended/reused selections stay ended, including a later matching tuple.
+- Live Overview refresh preserves the selected full identity and scroll. Snapshot updates never replace notes controls/drafts. Unsaved notes survive normal navigation in memory and retain their original annotation revision, so conflicts cannot overwrite another administrator silently.
+- Monitoring Overview with readable node/process/volume/recorder cards; cached headroom, row/size caps, oldest data and reusable pages. Absolute-range History with frozen pagination, related activity, redacted diagnostics and retry/stale behavior.
+- Bounded interactive SVG charts: exact pointer/keyboard values, Shift-arrow/drag interval selection, policy/alert-activity/gap markers and related-event navigation. Null and partial observations preserve discontinuities.
+- Detailed policy Results: retained event totals, request lifecycle, distinct targets, return bands, complete-horizon denominators and bounded attempt/activity/chart/inspection drilldowns.
+- Comfortable/Compact density and explicit Essential/All column presets. New/default tables use eleven Essential columns; existing customized columns and widths remain intact.
+- Recovery workspace integration with recovery agent's module. Long operational panels are full-page surfaces; authentication, action confirmation and short forms retain shared modal behavior.
 
-## Validation actually completed
+## Checkpoints and interfaces
 
-- Frontend tsc passed repeatedly with Node26.13 after all new modules were wired (latest command node node_modules/typescript/bin/tsc --noEmit).
-- Unit tests operator-monitoring + monitoring-presentation: 6 passed.
-- Manual Chromium flows passed shared-table Expand -> Policy -> Overview (7cards) -> 3charts; second flow passed inspector Overview -> policy Results -> Node info/Metrics.
-- git diff --check passed before latest test edits.
-- Registered operator full-page workspace/investigation test PASSED Chromium: 2 tests, 0 failures (~6.9s total). It verifies shared table DOM/filter state and Back, inspector explicit admin unlock, Overview, chart keyboard selection/exact interval, Results, Node tools, alert related activity, URL/history privacy and management lock cleanup. Fixed two real issues before pass: Expand bubbling collapsed the table, and generic navigation closest matched body[data-workspace] on arbitrary clicks; navigation now handles only buttons in capture phase.
+Frontend commits: `6d26861`, `da78073`, `90ccd48`, `5f4b553`.
 
-## Immediate pending work
+- Root map API: `create({onInspectPeer})`, `getPeer`, `getPeers`, `setVisible`, `requestDisconnect`.
+- `bpm:peers-updated` updates inspector identity/status and live Overview without touching notes drafts.
+- Inspector preserves the original map-origin object and dispatches document `bpm:restore-inspection-origin` with `{origin}` on return to Dashboard. Root resolves pinned groups from current geometry and preserves ordinary inspection's existing filters/camera.
+- Workspace owns a document-scoped optional surface provider in `core/modal.js`, restricted to existing long-panel IDs. Confirmation modals retain their original stack, focus trap and cancellation semantics.
+- Backend inspection/history/outcomes/markers/operations use the generated contracts. Existing policy and annotation writes retain independent expected revisions and existing authority/safety rules.
+- Recovery module `create({management,document})` provides `mount(host)`, `unmount`, `dispose`; the host is `workspace-backup-host`.
 
-1. Run/fix focused old policy/monitoring/savedviews/persistentauth adaptations serially after recovery agent NodeTools browser window. All four now PASSED in one serial Chromium harness with fresh app per suite: policy30.5s, monitoring4.9s, saved views7.9s, persistent auth32.2s.
-2. New inspector identity/draft/private-lifecycle suite PASSED Chromium (2 tests,0failures;4.35s) before latest same-address scope extension. Updated exact/address legacy scope, another historical connection and Back cases now PASS in full operator pair: Chromium3tests0failures12.9s. Essential preset/custom-width preservation is covered too.
-3. Uncommitted source complete: explicit Essential/All column presets preserving widths; per-section scroll; node tab keyboard; original-focus restore on Escape; exact-vs-same-address Timeline with <=20 retained connections; revision-bound unsaved notes in in-memory route context; services labels in Overview; retained-event totals in Results; operational row/size/oldest headroom details. Frontend tsc passed before latest small scope test edits. Run new workspace+inspector cases, checkpoint, then full layout/security migration (some top-level inline helpers still assume old dialogs/popups).
-4. No push/merge/release/production. Never git add -A.
+## Validation
 
-## Ownership / interfaces
+Node runtime: `/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin/node`.
 
-- Root map/distribution/types: map create({onInspectPeer}), getPeer/getPeers/setVisible/requestDisconnect; plain bpm:peers-updated after authoritative snapshots. Do not edit root map files.
-- Backend agent owns monitoring/policy services/API/contracts; generated types are now stable. POST history/inspection fulltuple accepts null/empty normalized session fields.
-- Recovery agent owns workspace/recovery.js + browser-backup utility + six NodeTool browser test adaptations; source module is present and his Chromium/Firefox recovery tests passed.
-- Root owns server backup HTTP wiring/tests, performance_presets browser test and benchmark.
-- Frontend owns static app/workspace/inspector/monitoring/policy/detail/table, relevant CSS/template, test_operator_workspace/test_monitoring/test_peer_policy/test_saved_views/test_persistent_auth, tests/fixtures/monitoring.ts and layout/security registration.
+- Final full serial Chromium layout: **41 tests passed, 0 failed, 0 cancelled**, 319.96 seconds.
+  Command: `PATH=/tmp/bpm-perf-runtime/node-v26.13.0-linux-x64/bin:$PATH BPM_LAYOUT_TEST_WORKERS=1 node --test tests/test_layout.js`.
+  Log: `/tmp/bpm-layout-operator-final.log`.
+- This includes all migrated peer/table/map/Node tools flows, policy/monitoring/saved views/persistent authentication, repeated public/private inspector lifecycle, identity reuse/late-response cleanup/drafts/Back, chart keyboard intervals, Essential presets/custom widths, and recovery.
+- New workspace geometry covers 1280/1920/390 CSS pixels and 640 CSS pixels (the layout equivalent of a 1280 display at 200% browser zoom). Policy long-text/narrow and standard responsiveness regressions passed.
+- Frontend TypeScript checks passed repeatedly; root's whole type/API/assets/syntax checks passed the frozen source.
+- Monitoring presentation/operator unit coverage: 6 focused tests passed; root's broader unit suite also passed.
+- Earlier `/tmp/bpm-layout-operator-full.log` was intentionally interrupted during a root source fix and is not a completed pass. The final log above supersedes it.
 
-## Follow-up checkpoint validation
+## Remaining integration work
 
-- Four legacy feature suites passed serial Chromium: Policy, Monitoring, Saved views, Persistent authentication.
-- Both operator suites passed Chromium after final context/scope/preset fixes (3 tests, 0 failures; /tmp/bpm-operator-cases.log).
-- Remaining broad migration: old floating-peer-popup expectations in six peer helpers (frontend) and four map/performance helpers (root/delegate requested); inline Chain Tips/Dashboard interactions remain frontend. Recovery agent completed shared security GeoIP and fetched-request isolation helper edits.
-
-## Origin and broad regression checkpoint
-
-- app preserves the original map inspection origin object; inspector dispatches document `bpm:restore-inspection-origin` with `{origin}` on return to Dashboard, including browser Back. Root supplies map group restoration.
-- Live Overview values refresh only while the selected full identity still matches; private networks retain privacy presentation and shared service definitions. Notes controls/drafts are untouched by peer updates.
-- Six peer leaf helpers migrated to the full-page inspector. Initial focused harness: DOM/search/lifecycle passed; Views had an obsolete auto-focused-distribution close (fixed), Bandwidth initializer overwrote its later customization (fixed), Accuracy needs a visibility diagnostic after Back. Inline Chain Tips/peer inspector expectations migrated. New broad layout pass pending.
-- Source freeze for container build: app.js + inspector.js follow-up is ready; further work is test migration unless a real behavior defect is established.
-
-## Broad layout run interrupted for root source fix
-
-`/tmp/bpm-layout-operator-full.log`: serial full layout stopped with SIGINT after six suites passed (responsive controls, Table Settings, peer refresh, peer views, search/export, bandwidth). It is NOT a full pass. Initial Dashboard interactions failed actual donut clearance: workspace.css used margin-top70 while existing fit calculation reads computed top. Changed the same visual offset to top122/margin0 so it participates in viewport fitting; focused rerun pending. Accuracy diagnostic established a real stale selected-ID map filter on return from Inspector; root fixed navigation preservation flag (10 unit tests passed) and committed7c567c9. Remaining full layout/keyboard adaptations pending.
-
-## Final layout migration checkpoint
-
-- Dashboard interactions focused PASS: 2 tests,0failures16.1s (/tmp/bpm-dashboard-workspace.log), validating donut clearance and migrated full-page NodeTools/peer confirmation interactions. Donut CSS now uses computed top122 rather than an ignored margin offset.
-- Six peer helpers now seed legacy customized columns where their purpose needs old advanced cells, and use full-page inspector/Back. Repeated inspector lifecycle (25 opens per public/private context), live overview/scroll and ended actions passed the initial focused harness. Keyboard private details adapted too.
-- Sticky ended state added to prevent a previously ended/reused selection from reactivating after a later matching tuple; dedicated inspector case now exercises this. Full serial layout is next and will validate this final follow-up.
-- Width geometry assertions added for1280/1920/390 and640CSSpx (200% equivalent of1280) in the operator suite.
+No frontend source or test migration remains outstanding. Root/recovery agent own the queued Firefox/WebKit focused runs, normal browser-security CI, final container/performance verification and publication workflow. Do not add an extended soak or deploy production as part of this validation.
